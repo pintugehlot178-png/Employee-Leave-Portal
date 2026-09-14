@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J & D Institute of Nursing - Leave Portal</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2pdf.js for professional PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="dark-theme">
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-brand" style="display: flex; align-items: center; gap: 12px;">
+                <img src="logo.png" alt="J & D Institute Logo" style="width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.25)); flex-shrink: 0;">
+                <div class="brand-name">
+                    <span style="font-size: 16px; font-weight: 800; font-family: var(--font-heading);">J & D Institute</span>
+                    <small style="font-size: 10px; color: var(--text-secondary); display: block;">of Nursing</small>
+                </div>
+            </div>
+            
+            <nav class="sidebar-menu">
+                <a href="#" class="menu-item active" data-view="dashboard">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="#" class="menu-item" data-view="calendar">
+                    <i class="fa-solid fa-calendar-days"></i>
+                    <span>Calendar View</span>
+                </a>
+                <a href="#" class="menu-item" data-view="daily-attendance">
+                    <i class="fa-solid fa-clipboard-user"></i>
+                    <span>Daily Attendance</span>
+                </a>
+                <a href="#" class="menu-item" data-view="employees">
+                    <i class="fa-solid fa-users-line"></i>
+                    <span>Tutors / Employees</span>
+                </a>
+                <a href="#" class="menu-item" data-view="quotas">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span>Yearly Quotas</span>
+                </a>
+                <a href="#" class="menu-item" data-view="leave-logs">
+                    <i class="fa-solid fa-list-check"></i>
+                    <span>Leave History</span>
+                </a>
+                <a href="#" class="menu-item" data-view="ledger">
+                    <i class="fa-solid fa-table-list"></i>
+                    <span>Balance Ledger</span>
+                </a>
+                <a href="#" class="menu-item" data-view="payroll">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                    <span>Salary Report</span>
+                </a>
+                <a href="#" class="menu-item" data-view="policy">
+                    <i class="fa-solid fa-file-contract"></i>
+                    <span>Leave Policy</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button id="theme-toggle" class="theme-toggle-btn" title="Toggle Light/Dark Mode">
+                    <i class="fa-solid fa-sun"></i>
+                    <span>Light Mode</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="app-header">
+                <div class="header-title">
+                    <h1 id="page-title">Dashboard</h1>
+                    <p id="page-subtitle" class="text-muted">Welcome back, Administrator</p>
+                </div>
+                <div class="header-actions">
+                    <div id="cloud-sync-status" class="sync-badge" title="Cloud database sync status">
+                        <span class="sync-dot"></span>
+                        <span class="sync-label">Connecting...</span>
+                    </div>
+                    <div class="year-selector-wrapper">
+                        <label for="active-year-select"><i class="fa-regular fa-calendar"></i> Year:</label>
+                        <select id="active-year-select" class="form-select select-sm">
+                            <option value="2025">2025</option>
+                            <option value="2026" selected>2026</option>
+                            <option value="2027">2027</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary btn-sm" id="btn-quick-log">
+                        <i class="fa-solid fa-plus"></i> Log Leave
+                    </button>
+                </div>
+            </header>
+
+            <!-- Dashboard View -->
+            <section id="view-dashboard" class="content-view active">
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-icon bg-indigo">
+                            <i class="fa-solid fa-users"></i>
+                        </div>
+                        <div class="metric-details">
+                            <h3>Total Tutors</h3>
+                            <span class="metric-value" id="stat-total-tutors">0</span>
+                        </div>
+                    </div>
+                    
+                    <div class="metric-card">
+                        <div class="metric-icon bg-success">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </div>
+                        <div class="metric-details">
+                            <h3>Leaves Taken (Year)</h3>
+                            <span class="metric-value" id="stat-leaves-taken">0</span>
+                        </div>
+                    </div>
+                    
+                    <div class="metric-card">
+                        <div class="metric-icon bg-warning">
+                            <i class="fa-solid fa-clock"></i>
+                        </div>
+                        <div class="metric-details">
+                            <h3>Active Leaves Today</h3>
+                            <span class="metric-value" id="stat-active-today">0</span>
+                        </div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-icon bg-danger">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                        </div>
+                        <div class="metric-details">
+                            <h3>Low Balance Alert</h3>
+                            <span class="metric-value" id="stat-low-balance">0</span>
+                        </div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-icon" style="background-color: rgba(14, 165, 233, 0.15); color: #0ea5e9;">
+                            <i class="fa-solid fa-cloud-showers-water"></i>
+                        </div>
+                        <div class="metric-details">
+                            <h3>Emergency Holidays</h3>
+                            <span class="metric-value" id="stat-unexpected-holidays">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dashboard-panels">
+                    <!-- Recent Logs -->
+                    <div class="card panel-recent">
+                        <div class="card-header">
+                            <h2><i class="fa-solid fa-history"></i> Recent Leaves Logged</h2>
+                            <button class="btn btn-text btn-sm" onclick="app.switchView('leave-logs')">View All</button>
+                        </div>
+                        <div class="card-body">
+                            <div class="timeline" id="recent-leaves-timeline">
+                                <div class="timeline-empty">No leaves logged yet.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Low Balances -->
+                    <div class="card panel-balance-alerts">
+                        <div class="card-header">
+                            <h2><i class="fa-solid fa-triangle-exclamation text-warning"></i> Quota Warning Alert</h2>
+                            <small class="text-muted">Utilized > 80% of yearly leaves</small>
+                        </div>
+                        <div class="card-body">
+                            <div class="alert-list" id="quota-alerts-list">
+                                <div class="alert-list-empty">All tutors have healthy leave balances.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Calendar View -->
+            <section id="view-calendar" class="content-view">
+                <div class="calendar-controls-bar">
+                    <div class="calendar-month-year">
+                        <button class="btn btn-secondary btn-icon-only" id="btn-cal-prev" title="Previous Month">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <h2 id="calendar-current-month">August 2026</h2>
+                        <button class="btn btn-secondary btn-icon-only" id="btn-cal-next" title="Next Month">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <div class="calendar-actions">
+                        <button class="btn btn-secondary" id="btn-cal-today">Today</button>
+                        <button class="btn btn-primary" id="btn-cal-add-leave" style="margin-right: 8px;">
+                            <i class="fa-solid fa-calendar-plus"></i> Record Leave
+                        </button>
+                        <button class="btn btn-accent" id="btn-cal-add-holiday" style="background-color: var(--warning); color: #fff; border-color: var(--warning); margin-right: 8px;">
+                            <i class="fa-solid fa-calendar-check"></i> Add Holiday
+                        </button>
+                        <button class="btn" id="btn-cal-manage-swaps" style="background-color: #0ea5e9; color: #fff; border-color: #0ea5e9;">
+                            <i class="fa-solid fa-cloud-showers-water"></i> Emergency & Swaps
+                        </button>
+                    </div>
+                </div>
+
+                <div class="calendar-layout">
+                    <!-- Left: Interactive Grid -->
+                    <div class="card calendar-card" style="margin-bottom: 0;">
+                        <div class="calendar-weekday-header">
+                            <div>Sun</div>
+                            <div>Mon</div>
+                            <div>Tue</div>
+                            <div>Wed</div>
+                            <div>Thu</div>
+                            <div>Fri</div>
+                            <div>Sat</div>
+                        </div>
+                        <div class="calendar-days-grid" id="calendar-days-container">
+                            <!-- Dynamic calendar day cells -->
+                        </div>
+                    </div>
+
+                    <!-- Right: Holidays & Legend Sidebar -->
+                    <div class="calendar-sidebar" style="display: flex; flex-direction: column; gap: 20px;">
+                        <div class="card" id="cal-month-holidays-card" style="margin-bottom: 0;">
+                            <div class="card-header p-3" style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-color);">
+                                <h3 style="font-size:13px; font-weight:700; margin:0; color: var(--text-primary);"><i class="fa-solid fa-calendar-day text-warning"></i> Holidays in <span id="cal-holidays-month-name">August</span></h3>
+                            </div>
+                            <div class="card-body p-2" style="max-height: 250px; overflow-y: auto;" id="cal-month-holidays-list">
+                                <!-- Dynamic active month's holidays -->
+                            </div>
+                        </div>
+
+                        <div class="calendar-legend card" style="margin-bottom: 0;">
+                            <div class="card-body p-3">
+                                <div class="legend-items" style="display: flex; flex-direction: column; gap: 8px;">
+                                    <span class="legend-title" style="margin-bottom: 4px; font-weight: 700;">Legend:</span>
+                                    <span class="legend-item"><span class="badge badge-cl">CL</span> Casual Leave</span>
+                                    <span class="legend-item"><span class="badge badge-sl">SL</span> Sick Leave</span>
+                                    <span class="legend-item"><span class="badge badge-el">EL</span> Education Leave</span>
+                                    <span class="legend-item"><span class="badge badge-coff">COFF</span> C-Off</span>
+                                    <span class="legend-item"><span class="badge badge-ml">ML</span> Marriage Leave</span>
+                                    <span class="legend-item"><span class="badge badge-lwp">LWP</span> Leave Without Pay</span>
+                                    <span class="legend-item"><span class="badge badge-custom">Custom</span> Other / Custom</span>
+                                    <span class="legend-item"><span class="sandwich-text"><i class="fa-solid fa-sandwich text-warning"></i> S</span> Sandwiched Day</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Employees/Tutors View -->
+            <section id="view-employees" class="content-view">
+                <div class="view-header-bar">
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="tutor-search" placeholder="Search tutors by name or role...">
+                    </div>
+                    <button class="btn btn-primary" id="btn-add-tutor">
+                        <i class="fa-solid fa-user-plus"></i> Add Tutor / Employee
+                    </button>
+                </div>
+
+                <div class="card">
+                    <div class="table-responsive">
+                        <table class="table" id="tutors-table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Role</th>
+                                    <th>Joining Date</th>
+                                    <th>Basic Salary</th>
+                                    <th>Leaves Taken</th>
+                                    <th>Total Remaining</th>
+                                    <th class="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tutors-table-body">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Yearly Quotas View -->
+            <section id="view-quotas" class="content-view">
+                <div class="quotas-layout">
+                    <!-- Default Quota Configuration -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2><i class="fa-solid fa-gear"></i> Default Leave Setup (For <span class="current-selected-year">2026</span>)</h2>
+                        </div>
+                        <div class="card-body">
+                            <form id="form-default-quotas">
+                                <!-- Sandwich Rule Toggle -->
+                                <div class="sandwich-setting-box mb-4">
+                                    <div class="toggle-control">
+                                        <input type="checkbox" id="quota-sandwich-toggle" class="custom-toggle" checked>
+                                        <label for="quota-sandwich-toggle" class="toggle-lbl">
+                                            <strong>Enable Auto Sandwich Leave Rule</strong>
+                                        </label>
+                                    </div>
+                                    <p class="toggle-desc text-muted text-sm mt-2">
+                                        If active, intervening non-working days (Sundays, 2nd/4th Saturdays, and declared VNSGU holidays) falling between leave days will be automatically counted as sandwiched Leave Without Pay (LWP). Applies dynamically across overlapping logs.
+                                    </p>
+                                </div>
+
+                                <hr class="border-line mb-4">
+
+                                <div class="quota-inputs-grid" id="quota-inputs-container">
+                                    <!-- Dynamic Inputs for Leave Types -->
+                                </div>
+                                
+                                <div class="form-actions mt-4">
+                                    <button type="button" class="btn btn-secondary" id="btn-add-leave-type">
+                                        <i class="fa-solid fa-plus-circle"></i> Add Custom Leave Type
+                                    </button>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fa-solid fa-save"></i> Save Global Quotas
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+
+                    <!-- Quota Information -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2><i class="fa-solid fa-info-circle text-indigo"></i> Managing Leave Types</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="info-blocks">
+                                <div class="info-block">
+                                    <h3><span class="badge badge-cl">CL</span> Casual Leave</h3>
+                                    <p>Intended for short-duration general leaves, family events, or quick personal matters.</p>
+                                </div>
+                                <div class="info-block">
+                                    <h3><span class="badge badge-sl">SL</span> Sick Leave</h3>
+                                    <p>Used for medical issues, illness recovery, or medical appointments.</p>
+                                </div>
+                                <div class="info-block">
+                                    <h3><span class="badge badge-el">EL</span> Education Leave</h3>
+                                    <p>Granted for attending training, professional courses, exam preparation, or academic seminars.</p>
+                                </div>
+                                <div class="info-block">
+                                    <h3><span class="badge badge-coff">COFF</span> C-Off Leave</h3>
+                                    <p>Compensatory Off granted for working additional hours or during holidays.</p>
+                                </div>
+                                <div class="info-block">
+                                    <h3><span class="badge badge-ml">ML</span> Marriage Leave</h3>
+                                    <p>Special one-time leave of 7 days granted for marriage occasions.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Leave Logs View (Table History List only) -->
+            <section id="view-leave-logs" class="content-view">
+                <div id="history-success-banner" style="display: none; background-color: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #10b981; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-weight: 600; align-items: center; justify-content: space-between;">
+                    <span><i class="fa-solid fa-circle-check" style="margin-right: 8px;"></i> Tutor leave logged successfully in the portal!</span>
+                    <button type="button" style="background: none; border: none; color: #10b981; cursor: pointer; font-size: 16px; line-height: 1;" onclick="this.parentElement.style.display='none'">&times;</button>
+                </div>
+                <div class="view-header-bar">
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="history-search" placeholder="Search comments or tutor...">
+                    </div>
+                    <div class="header-filters">
+                        <select id="history-filter-employee" class="form-select select-sm">
+                            <option value="">All Tutors</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-list-ul"></i> Leave Ledger Log</h2>
+                        <button class="btn btn-primary btn-sm" id="btn-history-log">
+                            <i class="fa-solid fa-calendar-plus"></i> Record Leave
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Tutor</th>
+                                        <th>Type</th>
+                                        <th>Dates</th>
+                                        <th>Reported Date</th>
+                                        <th>Days</th>
+                                        <th>Reason</th>
+                                        <th class="text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leave-history-table-body">
+                                    <!-- Dynamic entries -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Balance Ledger View -->
+            <section id="view-ledger" class="content-view">
+                <div class="view-header-bar no-print" style="margin-bottom: 16px;">
+                    <div class="ledger-sub-nav">
+                        <button type="button" class="btn btn-secondary active btn-ledger-tab" data-tab="yearly">
+                            <i class="fa-solid fa-calendar-days"></i> Yearly Matrix (Overall)
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-ledger-tab" data-tab="monthly">
+                            <i class="fa-solid fa-calendar-minus"></i> Month-wise Report
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-ledger-tab" data-tab="employee">
+                            <i class="fa-solid fa-user-gear"></i> Tutor Statement (Employee-wise)
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-ledger-tab" data-tab="attendance">
+                            <i class="fa-solid fa-clipboard-user"></i> Attendance Summary
+                        </button>
+                    </div>
+                    <div class="btn-group" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-success" id="btn-export-pdf">
+                            <i class="fa-solid fa-file-pdf"></i> Export PDF Report
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PANEL 1: YEARLY MATRIX (OVERALL) -->
+                <div id="ledger-panel-yearly" class="ledger-panel active-panel">
+                    <div class="card" style="margin-top: 0;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px;">
+                            <div>
+                                <h2 style="font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-chart-column" style="color: var(--indigo-accent);"></i> Yearly Leave Summary & Pending Balances</h2>
+                                <small class="text-muted">Calculations reflect leave data for calendar year <span class="current-selected-year">2026</span></small>
+                            </div>
+                            <div class="search-box" style="max-width: 260px; margin: 0; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; background-color: var(--bg-primary);">
+                                <i class="fa-solid fa-magnifying-glass" style="color: var(--text-secondary); font-size: 13px;"></i>
+                                <input type="text" id="ledger-search" placeholder="Search by name or role..." style="border: none; background: transparent; font-size: 13px; outline: none; width: 100%; color: var(--text-primary);">
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table ledger-table" id="ledger-summary-table">
+                                <thead>
+                                    <tr id="ledger-header-row">
+                                        <th>Employee / Tutor Name</th>
+                                        <!-- Dynamic header cells for leave types -->
+                                        <th class="text-center font-bold">Total Remaining</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledger-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANEL 2: MONTH-WISE REPORT -->
+                <div id="ledger-panel-monthly" class="ledger-panel" style="display: none;">
+                    <div class="card" style="margin-top: 0;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px;">
+                            <div>
+                                <h2 style="font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-calendar-minus" style="color: var(--indigo-accent);"></i> Month-wise Leave Report</h2>
+                                <small class="text-muted">View all leaves taken in a specific month for year <span class="current-selected-year">2026</span></small>
+                            </div>
+                            <div class="form-group" style="margin: 0; min-width: 160px;">
+                                <select id="ledger-month-select" class="form-control" style="padding: 6px 10px; font-size: 13px; border-radius: 8px;">
+                                    <option value="0">January</option>
+                                    <option value="1">February</option>
+                                    <option value="2">March</option>
+                                    <option value="3">April</option>
+                                    <option value="4">May</option>
+                                    <option value="5">June</option>
+                                    <option value="6">July</option>
+                                    <option value="7" selected>August</option>
+                                    <option value="8">September</option>
+                                    <option value="9">October</option>
+                                    <option value="10">November</option>
+                                    <option value="11">December</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table ledger-table" id="ledger-monthly-table">
+                                <thead>
+                                    <tr id="ledger-monthly-header-row">
+                                        <th>Employee / Tutor Name</th>
+                                        <!-- Dynamic header cells for leave types -->
+                                        <th class="text-center font-bold">Total Taken</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledger-monthly-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANEL 3: EMPLOYEE-WISE STATEMENT -->
+                <div id="ledger-panel-employee" class="ledger-panel" style="display: none;">
+                    <div class="card" style="margin-top: 0;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px;">
+                            <div>
+                                <h2 style="font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-user-gear" style="color: var(--indigo-accent);"></i> Tutor Statement (Employee-wise)</h2>
+                                <small class="text-muted">Detailed month-by-month leave utilization statement for year <span class="current-selected-year">2026</span></small>
+                            </div>
+                            <div class="form-group" style="margin: 0; min-width: 220px;">
+                                <select id="ledger-tutor-select" class="form-control" style="padding: 6px 10px; font-size: 13px; border-radius: 8px;">
+                                    <!-- Populated dynamically -->
+                                </select>
+                            </div>
+                        </div>
+                        <div class="card-body" id="tutor-statement-summary" style="background-color: var(--bg-tertiary); padding: 12px 20px; border-bottom: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 6px; font-size: 13px;">
+                            <!-- Tutor Details Profile summary loaded dynamically -->
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table ledger-table" id="ledger-employee-table">
+                                <thead>
+                                    <tr id="ledger-employee-header-row">
+                                        <th>Month</th>
+                                        <!-- Dynamic header cells for leave types -->
+                                        <th class="text-center font-bold">Total Taken</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledger-employee-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANEL 4: ATTENDANCE SUMMARY (MONTH & YEAR-WISE) -->
+                <div id="ledger-panel-attendance" class="ledger-panel" style="display: none;">
+                    <div class="card" style="margin-top: 0;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px;">
+                            <div>
+                                <h2 style="font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-clipboard-user" style="color: var(--indigo-accent);"></i> Attendance Report (Present vs Leaves)</h2>
+                                <small class="text-muted">Calculations assume all non-leave workdays are **Present** for year <span class="current-selected-year">2026</span></small>
+                            </div>
+                            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                                <div class="form-group" style="margin: 0; min-width: 130px;">
+                                    <select id="attendance-report-type" class="form-control" style="padding: 6px 10px; font-size: 13px; border-radius: 8px;">
+                                        <option value="monthly" selected>Month-wise</option>
+                                        <option value="yearly">Year-wise</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" id="attendance-month-select-wrapper" style="margin: 0; min-width: 140px;">
+                                    <select id="attendance-month-select" class="form-control" style="padding: 6px 10px; font-size: 13px; border-radius: 8px;">
+                                        <option value="0">January</option>
+                                        <option value="1">February</option>
+                                        <option value="2">March</option>
+                                        <option value="3">April</option>
+                                        <option value="4">May</option>
+                                        <option value="5">June</option>
+                                        <option value="6">July</option>
+                                        <option value="7" selected>August</option>
+                                        <option value="8">September</option>
+                                        <option value="9">October</option>
+                                        <option value="10">November</option>
+                                        <option value="11">December</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table ledger-table" id="attendance-summary-table">
+                                <thead>
+                                    <tr>
+                                        <th>Employee / Tutor Name</th>
+                                        <th class="text-center">Total Calendar Days</th>
+                                        <th class="text-center">Holidays & Off-Days</th>
+                                        <th class="text-center">Total Working Days</th>
+                                        <th class="text-center" style="color: var(--success);">Present Days</th>
+                                        <th class="text-center" style="color: var(--indigo-accent);">Paid Leaves Taken</th>
+                                        <th class="text-center" style="color: var(--danger);">Unpaid LWP Days</th>
+                                        <th class="text-center font-bold">Attendance %</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="attendance-table-body">
+                                    <!-- Dynamic attendance rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Leave Policy View -->
+            <section id="view-policy" class="content-view">
+                <div class="view-header-bar no-print">
+                    <div></div>
+                    <button class="btn btn-primary" id="btn-print-policy" onclick="window.print()">
+                        <i class="fa-solid fa-print"></i> Print Leave Policy
+                    </button>
+                </div>
+
+                <div class="card policy-card printable-policy">
+                    <div class="policy-header">
+                        <div class="policy-brand-title" style="display: flex; align-items: center; gap: 16px;">
+                            <img src="logo.png" alt="J & D Institute Logo" style="width: 58px; height: 58px; object-fit: contain; flex-shrink: 0;">
+                            <div>
+                                <h1 style="font-family: var(--font-heading); font-size: 24px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 3px;">J & D INSTITUTE OF NURSING</h1>
+                                <p style="font-size: 11.5px; color: var(--text-secondary); margin: 0 0 3px 0;">Bansari Road, Dabhodiya, Pipodara, Ta. Mangrol, Di. Surat, 394110, Gujarat</p>
+                                <p class="text-muted" style="font-size: 11.5px; text-transform: uppercase; font-weight: 600; letter-spacing: 1px; margin: 0;">Standard Operating Procedures & Employee Guidelines</p>
+                            </div>
+                        </div>
+                        <div class="policy-meta" style="text-align: right; font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
+                            <p><strong>Effective Date:</strong> January 1, 2026</p>
+                            <p><strong>Version:</strong> 2.1 (Updated: Aug 2026)</p>
+                        </div>
+                    </div>
+
+                    <hr class="border-line my-4" style="margin: 20px 0;">
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">1. Core Leave Entitlements (Annual Quota)</h3>
+                        <p style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 12px;">All full-time tutors are eligible for paid leave allocations calculated on a calendar year basis (January to December). The standard annual allowances for a full 12-month calendar year are as follows:</p>
+                        <table class="table" style="font-size: 13px; margin-top: 8px; width: 100%;">
+                            <thead>
+                                <tr style="background-color: var(--bg-tertiary);">
+                                    <th style="padding: 10px 14px; font-weight: 600;">Leave Type</th>
+                                    <th style="padding: 10px 14px; font-weight: 600; text-align: center;">Annual Entitlement</th>
+                                    <th style="padding: 10px 14px; font-weight: 600;">Description & Purpose</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td style="padding: 10px 14px;"><strong>CL (Casual Leave)</strong></td>
+                                    <td style="padding: 10px 14px; text-align: center;"><span class="badge badge-cl">12 Days</span></td>
+                                    <td style="padding: 10px 14px; color: var(--text-secondary);">For general short-duration personal leave, urgent affairs, or unexpected family matters.</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 14px;"><strong>SL (Sick Leave)</strong></td>
+                                    <td style="padding: 10px 14px; text-align: center;"><span class="badge badge-sl">6 Days</span></td>
+                                    <td style="padding: 10px 14px; color: var(--text-secondary);">For medical recovery, sick time, health appointments, or medical leave.</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 14px;"><strong>EL (Education Leave)</strong></td>
+                                    <td style="padding: 10px 14px; text-align: center;"><span class="badge badge-el">6 Days</span></td>
+                                    <td style="padding: 10px 14px; color: var(--text-secondary);">Granted for attending training, professional courses, exam preparation, or academic seminars.</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 14px;"><strong>COFF (C-Off)</strong></td>
+                                    <td style="padding: 10px 14px; text-align: center;"><span class="badge badge-coff">Accrued</span></td>
+                                    <td style="padding: 10px 14px; color: var(--text-secondary);">Compensatory Off granted by the institute when working additional hours or during holidays.</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 14px;"><strong>ML (Marriage Leave)</strong></td>
+                                    <td style="padding: 10px 14px; text-align: center;"><span class="badge badge-ml">7 Days</span></td>
+                                    <td style="padding: 10px 14px; color: var(--text-secondary);">One-time special leave of 7 days granted for marriage occasions.</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 10px 14px;"><strong>LWP (Leave Without Pay)</strong></td>
+                                    <td style="padding: 10px 14px; text-align: center;"><span class="badge badge-secondary">Uncapped</span></td>
+                                    <td style="padding: 10px 14px; color: var(--text-secondary);">Unpaid leave taken for personal reasons where other balances are exhausted.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="policy-alert" style="background-color: rgba(79, 70, 229, 0.06); border-left: 4px solid var(--indigo-accent); padding: 12px 16px; border-radius: 6px; margin-top: 14px; margin-bottom: 8px;">
+                            <strong style="color: var(--indigo-accent); font-size: 13px;">YEAR-END RESET NOTICE: Discard & Fresh Start</strong>
+                            <p style="font-size: 12px; color: var(--text-primary); margin-top: 4px; line-height: 1.5;">All leave types (CL, SL, EL, COFF, ML) are allocated strictly on a calendar year basis. <strong>Any unutilized leave balance remaining at the end of the year is completely discarded.</strong> No balances carry forward, and all accounts start afresh on January 1st of the next year.</p>
+                        </div>
+                    </div>
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">2. Pro-rata Allocation for Mid-Year Joiners</h3>
+                        <p style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 8px;">Tutors joining mid-year will have their first-year leave quotas allocated on a pro-rata basis based on their Date of Joining (DOJ), using the following parameters:</p>
+                        <ul style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); padding-left: 20px; list-style-type: disc;">
+                            <li style="margin-bottom: 6px;"><strong>Active Service Months Calculation:</strong>
+                                <ul style="padding-left: 20px; list-style-type: circle; margin-top: 4px;">
+                                    <li><em>15th-of-the-month cut-off:</em> If DOJ day is on or before the 15th, the joining month is fully included as active. If DOJ day is after the 15th, the joining month is excluded, and active months begin from the next calendar month.</li>
+                                    <li><em>December Cut-off:</em> Tutors joining after December 15th will have 0 active months and 0 leaves allocated for that calendar year.</li>
+                                </ul>
+                            </li>
+                            <li style="margin-bottom: 6px; margin-top: 6px;"><strong>Leave Formulas:</strong>
+                                <ul style="padding-left: 20px; list-style-type: circle; margin-top: 4px;">
+                                    <li><strong>CL:</strong> Active months &times; 1.0 day</li>
+                                    <li><strong>SL & EL:</strong> Active months &times; 0.5 day, rounded UP to the nearest whole integer (no half-day leaves allowed).</li>
+                                </ul>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">3. Sandwich Leave & Weekend Policy</h3>
+                        <p style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 8px;">Tutors operate on an academic schedule with designated working days. The sandwich and weekend rules are defined as follows:</p>
+                        <ul style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); padding-left: 20px; list-style-type: disc;">
+                            <li style="margin-bottom: 4px;"><strong>Weekend Off-Days:</strong> Sundays and the **2nd and 4th Saturdays** of each calendar month are declared non-working holidays.</li>
+                            <li style="margin-bottom: 4px;"><strong>Working Saturdays:</strong> The **1st, 3rd, and 5th Saturdays** of each calendar month are standard working days. Tutors must log leave if absent.</li>
+                            <li style="margin-bottom: 4px;"><strong>Sandwich Rule:</strong> Any run of contiguous non-working days (Sundays, 2nd/4th Saturdays, or declared public/college holidays) falling between active leave days will be automatically counted as sandwiched leave **charged as LWP (Leave Without Pay)**.
+                                <br><span style="color: #64748b; font-style: italic; font-size: 12px; display: block; margin-top: 2px;">Example 1: If you log leave on Friday and Monday, Saturday (if it is a 2nd/4th Saturday off) and Sunday are sandwiched and debited as LWP.</span>
+                                <br><span style="color: #64748b; font-style: italic; font-size: 12px; display: block; margin-top: 2px;">Example 2 (Holiday on working Saturday): If a registered public holiday (like Independence Day on Aug 15) falls on a standard working Saturday (e.g. the 3rd Saturday), it is classified as a non-working holiday. Therefore, logging leave on the preceding Friday (Aug 14) and succeeding Monday (Aug 17) will sandwich both the Saturday (holiday) and Sunday (weekend), converting them to LWP.</span>
+                            </li>
+                            <li style="margin-top: 8px; margin-bottom: 4px;">
+                                <strong>Declared VNSGU 2026 Holidays list:</strong>
+                                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 6px; padding: 10px; background-color: var(--bg-tertiary); border-radius: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px;">
+                                    <div>&bull; Jan 14: Makar Sankranti</div>
+                                    <div>&bull; Jan 26: Republic Day</div>
+                                    <div>&bull; Mar 04: Dhuleti (Holi)</div>
+                                    <div>&bull; Mar 21: Ramjan-Eid (Eid-Ul-Fitr)</div>
+                                    <div>&bull; Mar 26: Shree Ram Navmi</div>
+                                    <div>&bull; Mar 31: Mahavir Jayanti</div>
+                                    <div>&bull; Apr 03: Good Friday</div>
+                                    <div>&bull; Apr 14: Dr. Ambedkar Jayanti</div>
+                                    <div>&bull; May 27: Eid-Ul-Adha (Bakri-Eid)</div>
+                                    <div>&bull; Aug 15: Independence Day</div>
+                                    <div>&bull; Aug 28: Raksha Bandhan</div>
+                                    <div>&bull; Sep 04: Janmashtami</div>
+                                    <div>&bull; Oct 02: Mahatma Gandhi Jayanti</div>
+                                    <div>&bull; Oct 20: Dusshera</div>
+                                    <div>&bull; Oct 31: Sardar Patel Jayanti</div>
+                                    <div>&bull; Nov 10: Vikram Samvant New Year</div>
+                                    <div>&bull; Dec 25: Christmas</div>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">4. First Month Leave Restriction</h3>
+                        <div class="policy-alert" style="background-color: rgba(239, 68, 68, 0.08); border-left: 4px solid var(--danger); padding: 12px 16px; border-radius: 6px; margin-bottom: 12px;">
+                            <strong style="color: var(--danger); font-size: 13px;">CRITICAL POLICY NOTICE: First Month Restriction</strong>
+                            <p style="font-size: 12px; color: var(--text-primary); margin-top: 4px; line-height: 1.5;">To ensure academic continuity, <strong>no new tutor is permitted to take any paid leave (CL, SL, EL) during their very first month of service.</strong></p>
+                        </div>
+                        <ul style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); padding-left: 20px; list-style-type: disc;">
+                            <li style="margin-bottom: 4px;">The first month is the calendar month of the tutor's Date of Joining (DOJ).</li>
+                            <li style="margin-bottom: 4px;">During this restricted month, <strong>only LWP (Leave Without Pay) is allowed.</strong> All other leave types will be blocked by the system.</li>
+                        </ul>
+                    </div>
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">5. Advance Application & Emergency CL (E-CL) Rule</h3>
+                        <p style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 8px;">Tutors are expected to log their leaves in advance to allow proper scheduling. The following rules apply:</p>
+                        <ul style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); padding-left: 20px; list-style-type: disc;">
+                            <li style="margin-bottom: 4px;"><strong>General Rule:</strong> COFF (C-Off) and EL (Education Leave) must be logged in the system at least <strong>2 days prior</strong> to the leave start date. If logged less than 2 days before starting, they are automatically converted and recorded as LWP (Leave Without Pay).</li>
+                            <li style="margin-bottom: 6px;"><strong>Emergency CL (E-CL) Clause:</strong>
+                                <ul style="padding-left: 20px; list-style-type: circle; margin-top: 4px;">
+                                    <li>Out of the 12 annual CLs, tutors are permitted a maximum of <strong>4 same-day/late-notice "Emergency CLs" (E-CL) per calendar year</strong> without the 2-day prior notice.</li>
+                                    <li>The first 4 CLs logged with less than 2 days notice will be debited normally from their CL quota (marked as Emergency CL).</li>
+                                    <li>Any subsequent late-notice CL requests exceeding the 4 E-CL annual cap will be **automatically converted and debited as LWP**.</li>
+                                </ul>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">6. Leave Usage Limits & Adjacency Constraints</h3>
+                        <p style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 8px;">To prevent abuse and maintain academic continuity, the following system constraints are strictly enforced:</p>
+                        <ul style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); padding-left: 20px; list-style-type: disc;">
+                            <li style="margin-bottom: 4px;"><strong>Request Day Caps:</strong> Tutors can log contiguous leave sequences of **Casual Leave (CL), Compensatory Off (COFF), or Education Leave (EL)**, but any single block of consecutive leaves (including sandwiched weekends, declared holidays, and university vacation off-days) is limited to **3 consecutive days** of that paid leave type. From the **4th consecutive day onwards**, the leave will be automatically mapped and debited as **LWP (Leave Without Pay)**. Unutilized balances are discarded at the end of the calendar year.
+                                <br><span style="color: #64748b; font-style: italic; font-size: 12px; display: block; margin-top: 2px;">Example: A tutor can submit a CL request for Friday and Monday. Since Saturday/Sunday are sandwiched, the contiguous block is 4 days total. The first 3 days (Friday, Saturday, Sunday) are charged as CL, and the 4th day (Monday) automatically resolves and debited as LWP. The same rule applies to any intervening declared VNSGU holiday or university vacation period.</span>
+                            </li>
+                            <li style="margin-bottom: 4px;"><strong>Contiguity Lockout:</strong> CL and COFF leaves cannot run contiguously to form a combined leave block (e.g. logging CL on Mon-Wed and COFF on Thu-Sat is blocked, both within a week and across weekends/holidays).
+                                <br><span style="color: #64748b; font-style: italic; font-size: 12px; display: block; margin-top: 2px;">Example: You cannot take CL on Mon-Wed (3 days) and COFF on Thu (1 day) as they form a contiguous 4-day combined block of absence.</span>
+                            </li>
+                            <li style="margin-bottom: 4px;"><strong>Weekly Leave Cap:</strong> Tutors are permitted to take at most <strong>3 days of total leave (excluding LWP) in any single calendar week</strong> (Monday to Sunday).
+                                <br><span style="color: #64748b; font-style: italic; font-size: 12px; display: block; margin-top: 2px;">Example: In a single week, you cannot take CL on Mon-Tue (2 days) and SL on Wed-Thu (2 days), as the total non-LWP leave is 4 days, exceeding the 3-day weekly cap.</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="policy-section" style="margin-bottom: 24px;">
+                        <h3 style="font-family: var(--font-heading); font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--indigo-accent); border-left: 3px solid var(--indigo-accent); padding-left: 8px;">7. Minimum Staff Presence Requirement (75% Rule)</h3>
+                        <p style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 8px;">To maintain operational and educational efficiency, the institute enforces a minimum presence policy on any calendar day:</p>
+                        <ul style="font-size: 13px; line-height: 1.6; color: var(--text-secondary); padding-left: 20px; list-style-type: disc;">
+                            <li style="margin-bottom: 4px;"><strong>75% Presence Threshold:</strong> At least <strong>75% of the active staff</strong> must be present at the institute on any given working day. This means at most 25% of the active staff can be on paid leave on any single day.</li>
+                            <li style="margin-bottom: 4px;"><strong>First-Come, First-Served:</strong> Leaves are allocated on a first-come, first-served basis determined by the system's log timestamp.</li>
+                            <li style="margin-bottom: 4px;"><strong>LWP Conversion:</strong> Once the 25% paid leave threshold is exceeded, any subsequent leave requests logged for that day will be **automatically converted and debited as LWP (Leave Without Pay)**.</li>
+                        </ul>
+                    </div>
+
+                    <div class="policy-footer" style="margin-top: 40px; display: flex; justify-content: space-between; border-top: 1px dashed var(--border-color); padding-top: 24px;">
+                        <div class="signature-line" style="text-align: center;">
+                            <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                            <p style="font-size: 13px; font-weight: 600;">Approved By: Academy Board</p>
+                        </div>
+                        <div class="signature-line" style="text-align: center;">
+                            <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                            <p style="font-size: 13px; font-weight: 600;">Date of Issue: Jan 1, 2026</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Monthly Salary Report View -->
+            <section id="view-payroll" class="content-view">
+                <div class="view-header-bar no-print" style="margin-bottom: 20px;">
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <h2 style="font-size: 15px; font-weight: 700; margin: 0;"><i class="fa-solid fa-file-invoice-dollar text-indigo"></i> Monthly Salary Report</h2>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-primary" id="btn-print-salary-report">
+                            <i class="fa-solid fa-print"></i> Print Salary Report
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card no-print" style="margin-bottom: 24px;">
+                    <div class="card-header">
+                        <h2>Select Month</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="form-payroll-generator" style="max-width: 300px;">
+                            <div class="form-group">
+                                <label for="payroll-month-select">Select Pay Month <span class="required">*</span></label>
+                                <select id="payroll-month-select" class="form-control" required style="border-radius: 8px; padding: 10px; height: auto; background-color: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border-color);">
+                                    <option value="0">January</option>
+                                    <option value="1">February</option>
+                                    <option value="2">March</option>
+                                    <option value="3">April</option>
+                                    <option value="4">May</option>
+                                    <option value="5">June</option>
+                                    <option value="6">July</option>
+                                    <option value="7" selected>August</option>
+                                    <option value="8">September</option>
+                                    <option value="9">October</option>
+                                    <option value="10">November</option>
+                                    <option value="11">December</option>
+                                </select>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Printable Salary Report Card -->
+                <div class="card" id="salary-report-card" style="background-color: var(--card-bg); border: 1px solid var(--border-color); padding: 24px;">
+                    <div id="salary-report-print-area">
+                        <!-- Header for Print -->
+                        <div class="salary-report-print-header" style="margin-bottom: 24px; border-bottom: 2px solid var(--indigo-accent); padding-bottom: 14px;">
+                            <div style="display: flex; align-items: center; justify-content: center; gap: 14px;">
+                                <img src="logo.png" alt="J & D Institute Logo" style="width: 52px; height: 52px; object-fit: contain; flex-shrink: 0;">
+                                <div style="text-align: left;">
+                                    <h2 style="font-size: 20px; font-weight: 800; margin: 0; color: var(--text-primary); font-family: var(--font-heading);">J & D Institute of Nursing</h2>
+                                    <p style="font-size: 11.5px; color: var(--text-secondary); margin: 1px 0 2px 0;">Bansari Road, Dabhodiya, Pipodara, Ta. Mangrol, Di. Surat, 394110, Gujarat</p>
+                                    <p style="font-size: 12.5px; color: var(--text-primary); font-weight: 600; margin: 0;">Monthly Salary Disbursement Report — <span id="salary-report-month-title" style="font-weight: 700;">August 2026</span></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Report Table -->
+                        <div class="table-responsive">
+                            <table class="table align-middle" style="font-size: 13px; width: 100%;">
+                                <thead>
+                                    <tr style="background-color: var(--bg-tertiary);">
+                                        <th style="padding: 12px 16px; font-weight: 700; color: var(--text-primary);">Tutor Name</th>
+                                        <th style="padding: 12px 16px; font-weight: 700; color: var(--text-primary);">Designation</th>
+                                        <th style="padding: 12px 16px; font-weight: 700; color: var(--text-primary); text-align: right;">Basic Salary (₹)</th>
+                                        <th style="padding: 12px 16px; font-weight: 700; color: var(--text-primary); text-align: center;">LWP Days</th>
+                                        <th style="padding: 12px 16px; font-weight: 700; color: var(--text-primary); text-align: right;">LWP Deductions (₹)</th>
+                                        <th style="padding: 12px 16px; font-weight: 700; color: var(--text-primary); text-align: right;">Net Salary Payable (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="salary-report-table-body">
+                                    <!-- Dynamic rows for each tutor -->
+                                </tbody>
+                                <tfoot>
+                                    <tr style="background-color: var(--bg-secondary); border-top: 2px solid var(--border-color); font-weight: 800;">
+                                        <td colspan="2" style="padding: 14px 16px; color: var(--text-primary); font-size: 14px;">Grand Total</td>
+                                        <td id="salary-total-basic" style="padding: 14px 16px; text-align: right; color: var(--text-primary); font-size: 14px;">₹0.00</td>
+                                        <td id="salary-total-lwp" style="padding: 14px 16px; text-align: center; color: var(--text-primary); font-size: 14px;">0</td>
+                                        <td id="salary-total-deductions" style="padding: 14px 16px; text-align: right; color: var(--danger); font-size: 14px;">₹0.00</td>
+                                        <td id="salary-total-payable" style="padding: 14px 16px; text-align: right; color: var(--success); font-size: 14px;">₹0.00</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        <!-- Signatures for print -->
+                        <div class="salary-report-print-signatures" style="margin-top: 40px; display: flex; justify-content: space-between; border-top: 1px dashed var(--border-color); padding-top: 24px;">
+                            <div class="signature-line" style="text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                                <p style="font-size: 12px; font-weight: 600;">Prepared By: Accounts</p>
+                            </div>
+                            <div class="signature-line" style="text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                                <p style="font-size: 12px; font-weight: 600;">Approved By: Principal</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Daily Attendance Report View -->
+            <section id="view-daily-attendance" class="content-view">
+                <div class="view-header-bar no-print" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+                    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                        <h2 style="font-size: 15px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-clipboard-user text-indigo"></i> Daily Attendance Report
+                        </h2>
+                        <!-- Date Navigation Controls -->
+                        <div class="daily-date-controls" style="display: flex; align-items: center; gap: 6px; background-color: var(--card-bg); border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 8px;">
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-daily-prev-day" title="Previous Day" style="padding: 4px 8px;">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <input type="date" id="daily-attendance-date" class="form-control" style="padding: 4px 8px; font-size: 13px; height: auto; border: none; background: transparent; color: var(--text-primary); font-weight: 600;">
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-daily-next-day" title="Next Day" style="padding: 4px 8px;">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btn-daily-today" style="padding: 4px 10px; font-size: 12px; font-weight: 600;">
+                                Today
+                            </button>
+                        </div>
+                    </div>
+                    <!-- Action buttons (Sharing & Export) -->
+                    <div class="btn-group" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-secondary" id="btn-copy-daily-text" title="Copy text summary to clipboard for sharing via message or email">
+                            <i class="fa-solid fa-copy"></i> Copy Text Summary
+                        </button>
+                        <button class="btn btn-success" id="btn-export-daily-pdf" title="Download official PDF report">
+                            <i class="fa-solid fa-file-pdf"></i> Export PDF
+                        </button>
+                        <button class="btn btn-primary" id="btn-print-daily-report" title="Print formal attendance sheet">
+                            <i class="fa-solid fa-print"></i> Print Report
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Daily Summary Metrics Cards -->
+                <div class="metrics-grid no-print" style="margin-bottom: 20px;">
+                    <div class="metric-card">
+                        <div class="metric-icon" style="background: rgba(79, 70, 229, 0.12); color: #4f46e5;">
+                            <i class="fa-solid fa-users"></i>
+                        </div>
+                        <div class="metric-info">
+                            <h3 id="daily-metric-total-tutors">0</h3>
+                            <p>Total Active Staff</p>
+                        </div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-icon" style="background: rgba(16, 185, 129, 0.12); color: #10b981;">
+                            <i class="fa-solid fa-user-check"></i>
+                        </div>
+                        <div class="metric-info">
+                            <h3 id="daily-metric-present" style="color: #10b981;">0</h3>
+                            <p id="daily-metric-present-sub">Present Today (0%)</p>
+                        </div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-icon" style="background: rgba(239, 68, 68, 0.12); color: #ef4444;">
+                            <i class="fa-solid fa-user-xmark"></i>
+                        </div>
+                        <div class="metric-info">
+                            <h3 id="daily-metric-on-leave" style="color: #ef4444;">0</h3>
+                            <p id="daily-metric-leave-sub">On Leave Today</p>
+                        </div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-icon" id="daily-status-icon-wrapper" style="background: rgba(14, 165, 233, 0.12); color: #0ea5e9;">
+                            <i class="fa-solid fa-building-circle-check" id="daily-status-icon"></i>
+                        </div>
+                        <div class="metric-info">
+                            <h3 id="daily-metric-day-type" style="font-size: 15px; font-weight: 700;">Working Day</h3>
+                            <p id="daily-metric-presence-rule" style="font-size: 11px;">75% Presence Rule: Checking...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Printable Attendance Card -->
+                <div class="card" id="daily-attendance-card" style="background-color: var(--card-bg); border: 1px solid var(--border-color); padding: 24px;">
+                    <div id="daily-attendance-print-area">
+                        <!-- Letterhead / Header -->
+                        <div class="daily-report-print-header" style="margin-bottom: 20px; border-bottom: 2px solid var(--indigo-accent); padding-bottom: 16px;">
+                            <div style="display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 8px;">
+                                <img src="logo.png" alt="J & D Institute Logo" style="width: 58px; height: 58px; object-fit: contain; flex-shrink: 0;">
+                                <div style="text-align: left;">
+                                    <h2 style="font-size: 22px; font-weight: 800; margin: 0; color: var(--text-primary); font-family: var(--font-heading); text-transform: uppercase; letter-spacing: 0.5px;">J & D Institute of Nursing</h2>
+                                    <p style="font-size: 12px; color: var(--text-secondary); margin: 3px 0 0 0;">Bansari Road, Dabhodiya, Pipodara, Ta. Mangrol, Di. Surat, 394110, Gujarat | Affiliated to VNSGU</p>
+                                </div>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; flex-wrap: wrap; gap: 8px; background: var(--bg-primary); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-color);">
+                                <div style="text-align: left;">
+                                    <strong style="font-size: 14px; color: var(--indigo-accent);"><i class="fa-regular fa-calendar-check"></i> DAILY ATTENDANCE REGISTER</strong>
+                                </div>
+                                <div style="text-align: right; font-size: 13px;">
+                                    <strong>Date:</strong> <span id="daily-report-display-date" style="color: var(--text-primary); font-weight: 700;">--</span>
+                                    <span id="daily-report-day-badge" class="badge" style="margin-left: 8px;">--</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Filter Controls (Screen Only) -->
+                        <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <label for="daily-filter-status" style="font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0;">Filter:</label>
+                                <select id="daily-filter-status" class="form-control" style="padding: 4px 10px; font-size: 12px; height: auto; border-radius: 6px;">
+                                    <option value="all">All Faculty (Show All)</option>
+                                    <option value="present">Present Only</option>
+                                    <option value="leave">On Leave Only</option>
+                                </select>
+                            </div>
+                            <div id="daily-stats-pill" style="font-size: 12px; color: var(--text-secondary);">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+
+                        <!-- Detailed Table -->
+                        <div class="table-responsive">
+                            <table class="table ledger-table" id="daily-attendance-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 45px; text-align: center;">#</th>
+                                        <th>Faculty / Tutor Name</th>
+                                        <th>Designation / Role</th>
+                                        <th style="text-align: center;">Status</th>
+                                        <th>Today's Leave & Remarks</th>
+                                        <th style="text-align: center; min-width: 160px;">Remaining Leaves (by Type)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="daily-attendance-table-body">
+                                    <!-- Dynamic Rows -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Formal Signatures Footer -->
+                        <div class="daily-report-signatures" style="margin-top: 36px; display: flex; justify-content: space-between; border-top: 1px dashed var(--border-color); padding-top: 20px;">
+                            <div class="signature-line" style="text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                                <p style="font-size: 12px; font-weight: 600; margin: 0;">Prepared By (Attendance In-Charge)</p>
+                            </div>
+                            <div class="signature-line" style="text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                                <p style="font-size: 12px; font-weight: 600; margin: 0;">Verified By (Vice Principal / HOD)</p>
+                            </div>
+                            <div class="signature-line" style="text-align: center;">
+                                <p style="color: var(--text-secondary); margin-bottom: 6px;">___________________________</p>
+                                <p style="font-size: 12px; font-weight: 600; margin: 0;">Approved By (Principal)</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Text Share Preview Box (no-print) -->
+                <div class="card no-print" style="margin-top: 20px; background-color: var(--card-bg); border: 1px solid var(--border-color); padding: 18px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                        <h3 style="font-size: 14px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-share-nodes text-indigo"></i> Formatted Text Summary (Ready to Share)
+                        </h3>
+                        <button class="btn btn-secondary btn-sm" id="btn-copy-preview-text">
+                            <i class="fa-solid fa-copy"></i> Copy to Clipboard
+                        </button>
+                    </div>
+                    <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
+                        You can copy this pre-formatted summary and paste it directly into emails, messaging channels, or notice boards:
+                    </p>
+                    <textarea id="daily-attendance-share-text" readonly rows="8" style="width: 100%; border-radius: 8px; border: 1px solid var(--border-color); background-color: var(--bg-primary); color: var(--text-primary); font-family: monospace; font-size: 12px; padding: 12px; resize: vertical; outline: none;"></textarea>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal: Record Leave (Unified Form) -->
+    <div class="modal" id="modal-log-leave">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="fa-solid fa-calendar-plus text-indigo"></i> Record Tutor Leave</h2>
+                    <button class="close-btn" id="modal-log-leave-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form id="form-log-leave">
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="log-employee-id">Select Tutor / Employee <span class="required">*</span></label>
+                            <select id="log-employee-id" class="form-select" required>
+                                <option value="">-- Choose Tutor --</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group-row">
+                            <div class="form-group">
+                                <label for="log-leave-type">Leave Type <span class="required">*</span></label>
+                                <select id="log-leave-type" class="form-select" required>
+                                    <!-- Dynamic options based on quotas -->
+                                </select>
+                            </div>
+                            <div class="form-group flex-1">
+                                <!-- Real-time balance preview -->
+                                <div class="balance-preview-box" id="log-balance-preview">
+                                    <span class="preview-label">Selected Type Balance:</span>
+                                    <span class="preview-value" id="log-balance-value">Select a tutor & type</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group-row">
+                            <div class="form-group">
+                                <label for="log-start-date">Start Date <span class="required">*</span></label>
+                                <input type="date" id="log-start-date" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="log-end-date">End Date <span class="required">*</span></label>
+                                <input type="date" id="log-end-date" class="form-control" required>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="log-reporting-date">Reporting Date (Date Applied) <span class="required">*</span></label>
+                            <input type="date" id="log-reporting-date" class="form-control" required>
+                            <span class="text-muted text-sm mt-1" style="display:block; font-size:11px;">The date on which the tutor reported/applied for the leave. Used to check the 2-day advance notice rule.</span>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Total Duration:</label>
+                            <div class="duration-display">
+                                <span id="log-duration-count" class="badge bg-indigo">0 Days</span>
+                                <span class="text-muted text-sm ml-2" id="log-duration-desc">(Excluding weekends: Saturday & Sunday)</span>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="log-remarks">Remarks / Reason</label>
+                            <textarea id="log-remarks" class="form-control" rows="3" placeholder="Enter reason for leave (e.g. Health checkup, Personal holiday)..."></textarea>
+                        </div>
+
+                        <!-- Policy Exception Toggle -->
+                        <div class="form-group mb-4" style="background-color: rgba(245, 158, 11, 0.05); border: 1px dashed var(--warning); border-radius: 8px; padding: 12px; display: flex; align-items: flex-start; gap: 10px;">
+                            <input type="checkbox" id="log-is-exception" style="margin-top: 3px; cursor: pointer;">
+                            <div>
+                                <label for="log-is-exception" style="font-weight: 700; color: var(--warning); cursor: pointer; display: block; margin-bottom: 2px;">
+                                    <i class="fa-solid fa-triangle-exclamation"></i> Grant as Exception (Override Policy Rules)
+                                </label>
+                                <p class="text-muted text-sm" style="margin: 0; font-size: 11px;">
+                                    If checked, the portal will bypass policy checks (First Month Lockout, 2-Day Advance Notice LWP auto-conversion, 3-day consecutive CL/COFF limits, weekly limits, and adjacency blocks) and log the leave exactly as requested.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="modal-log-leave-cancel">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save & Log Leave</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Emergency Day & Swaps -->
+    <div class="modal" id="modal-calendar-swaps">
+        <div class="modal-dialog" style="max-width: 600px;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="fa-solid fa-cloud-showers-water text-indigo"></i> Emergency Off-days & Swaps</h2>
+                    <button class="close-btn" id="modal-calendar-swaps-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Tab Navigation -->
+                    <div style="display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                        <button type="button" class="btn btn-secondary btn-sm active" id="btn-tab-emergency" style="flex:1;">Declare Emergency Off-day</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btn-tab-weekend-swap" style="flex:1;">Declare Working Weekend</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btn-tab-manage-swaps" style="flex:1;">Manage Active Swaps</button>
+                    </div>
+
+                    <!-- Panel 1: Emergency Off-day -->
+                    <div id="panel-emergency" class="swap-panel">
+                        <form id="form-add-emergency-day">
+                            <div class="form-group">
+                                <label for="emergency-date">Select Date <span class="required">*</span></label>
+                                <input type="date" id="emergency-date" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="emergency-reason">Reason / Cause <span class="required">*</span></label>
+                                <input type="text" id="emergency-reason" class="form-control" placeholder="e.g. Heavy Rainfall, Public Strike" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width: 100%;">
+                                <i class="fa-solid fa-save"></i> Declare Emergency Holiday
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Panel 2: Weekend Working Swap -->
+                    <div id="panel-weekend-swap" class="swap-panel" style="display: none;">
+                        <form id="form-add-working-weekend">
+                            <div class="form-group">
+                                <label for="working-weekend-date">Select Weekend Date <span class="required">*</span></label>
+                                <input type="date" id="working-weekend-date" class="form-control" required>
+                                <small class="text-muted" style="display:block; margin-top:4px;">Must be a Saturday or Sunday.</small>
+                            </div>
+                            <div class="form-group">
+                                <label for="working-weekend-reason">Occasion / Compensatory For <span class="required">*</span></label>
+                                <input type="text" id="working-weekend-reason" class="form-control" placeholder="e.g. Compensatory for Rain Holiday on Aug 4" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="width: 100%;">
+                                <i class="fa-solid fa-save"></i> Declare Working Weekend
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Panel 3: Manage Active Swaps -->
+                    <div id="panel-manage-swaps" class="swap-panel" style="display: none;">
+                        <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                            <table class="table align-middle" style="font-size:12px; width: 100%;">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Type</th>
+                                        <th>Reason</th>
+                                        <th class="text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="calendar-swaps-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Add / Edit Tutor -->
+    <div class="modal" id="modal-tutor">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="modal-tutor-title"><i class="fa-solid fa-user-plus text-indigo"></i> Add New Tutor</h2>
+                    <button class="close-btn" id="modal-tutor-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form id="form-tutor">
+                    <input type="hidden" id="tutor-id">
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="tutor-name">Full Name <span class="required">*</span></label>
+                            <input type="text" id="tutor-name" class="form-control" placeholder="e.g. Sarah Jenkins" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="tutor-role">Designation / Role <span class="required">*</span></label>
+                            <input type="text" id="tutor-role" class="form-control" placeholder="e.g. Chemistry Tutor" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="tutor-joining">Joining Date <span class="required">*</span></label>
+                            <input type="date" id="tutor-joining" class="form-control" required>
+                            <div id="joining-date-info" class="text-sm text-indigo mt-1" style="font-weight: 600; display: none;"></div>
+                        </div>
+                        <div class="form-group">
+                            <label for="tutor-salary">Basic Monthly Salary (₹) <span class="required">*</span></label>
+                            <input type="number" id="tutor-salary" class="form-control" placeholder="e.g. 40000" min="0" value="40000" required>
+                        </div>
+
+                        <!-- Override entitlements accordion -->
+                        <div class="accordion-section">
+                            <button type="button" class="accordion-trigger" id="accordion-tutor-entitlements">
+                                <span><i class="fa-solid fa-sliders-h"></i> Custom Leave Quota (Optional)</span>
+                                <i class="fa-solid fa-chevron-down arrow"></i>
+                            </button>
+                            <div class="accordion-content" id="tutor-custom-entitlements-panel">
+                                <p class="text-sm text-muted mb-2">Leave blank to use default global quotas. Enter custom values to override them for this tutor.</p>
+                                <div class="quota-inputs-grid compact" id="custom-quota-inputs-container">
+                                    <!-- Dynamic custom quota inputs -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="modal-tutor-cancel">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Tutor</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Add Leave Type -->
+    <div class="modal" id="modal-leave-type">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Add Leave Type</h2>
+                    <button class="close-btn" id="modal-leave-type-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form id="form-add-leave-type">
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="lt-code">Code (2-3 chars, e.g. SL) <span class="required">*</span></label>
+                            <input type="text" id="lt-code" class="form-control" maxlength="3" placeholder="e.g. PL" required style="text-transform: uppercase;">
+                        </div>
+                        <div class="form-group">
+                            <label for="lt-name">Full Name <span class="required">*</span></label>
+                            <input type="text" id="lt-name" class="form-control" placeholder="e.g. Parental Leave" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="lt-days">Default Yearly Count <span class="required">*</span></label>
+                            <input type="number" id="lt-days" class="form-control" min="0" max="365" value="10" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="modal-leave-type-cancel">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Add Type</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Add Holiday -->
+    <div class="modal" id="modal-holiday">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="fa-solid fa-calendar-plus text-indigo"></i> Add Custom Holiday</h2>
+                    <button class="close-btn" id="modal-holiday-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <form id="form-add-holiday">
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label for="holiday-date">Date <span class="required">*</span></label>
+                            <input type="date" id="holiday-date" class="form-control" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="holiday-name">Holiday Name <span class="required">*</span></label>
+                            <input type="text" id="holiday-name" class="form-control" placeholder="e.g. Diwali Holiday" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" id="modal-holiday-cancel">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Add Holiday</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Custom Portal Alert / Confirmation Dialog -->
+    <div class="modal" id="modal-portal-dialog" style="z-index: 2000;">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header" style="border-bottom: none; padding-bottom: 0;">
+                    <h2 id="portal-dialog-title" style="font-size: 16px; font-weight: 700;">Notice</h2>
+                    <button class="close-btn" id="btn-portal-dialog-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="modal-body" style="padding: 16px 24px;">
+                    <p id="portal-dialog-message" style="font-size: 13px; line-height: 1.6; color: var(--text-secondary);"></p>
+                </div>
+                <div class="modal-footer" style="padding: 16px 24px; display: flex; justify-content: flex-end; gap: 10px; border-top: none;">
+                    <button type="button" class="btn btn-secondary" id="btn-portal-dialog-cancel">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="btn-portal-dialog-confirm">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Precautionary Policy Exception Dialog -->
+    <div class="modal" id="modal-precaution-dialog" style="z-index: 2050;">
+        <div class="modal-dialog" style="max-width: 500px;">
+            <div class="modal-content" style="border: 1px solid var(--warning);">
+                <div class="modal-header" style="border-bottom: none; padding-bottom: 0;">
+                    <h2 style="font-size: 16px; font-weight: 700; color: var(--warning); display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-triangle-exclamation"></i> Precautionary Policy Warning
+                    </h2>
+                    <button class="close-btn" id="btn-precaution-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="modal-body" style="padding: 16px 24px;">
+                    <p style="font-size: 13.5px; line-height: 1.6; color: var(--text-primary); margin-bottom: 12px;">
+                        This leave request violates the standard leave policy rules:
+                    </p>
+                    <ul id="precaution-violations-list" style="font-size: 12.5px; line-height: 1.6; color: var(--text-secondary); margin-bottom: 20px; padding-left: 20px; text-align: left;">
+                        <!-- Dynamic violations list -->
+                    </ul>
+                    <p style="font-size: 13.5px; line-height: 1.6; color: var(--text-primary); margin: 0; font-weight: 600;">
+                        How would you like to proceed?
+                    </p>
+                </div>
+                <div class="modal-footer" style="padding: 16px 24px; display: flex; justify-content: flex-end; gap: 10px; border-top: none; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-precaution-cancel">Cancel Request</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-precaution-apply-policy" style="background-color: var(--bg-tertiary); color: var(--text-primary); border-color: var(--border-color);">
+                        Apply Policy (Convert to LWP)
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-precaution-grant-exception" style="background-color: var(--warning); border-color: var(--warning); color: #fff;">
+                        Grant Exception (Keep CL/COFF/EL)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Report Print Preview -->
+    <div class="modal" id="modal-print-preview" style="z-index: 2100;">
+        <div class="modal-dialog" style="max-width: 850px; width: 95%;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="fa-solid fa-file-invoice text-indigo"></i> Report Print Preview</h2>
+                    <button class="close-btn" id="modal-print-preview-close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="modal-body" style="background-color: var(--bg-tertiary); max-height: 70vh; overflow-y: auto; padding: 20px; display: flex; justify-content: center;">
+                    <div id="print-preview-content" style="background-color: #ffffff; color: #1e293b; box-shadow: var(--shadow-lg); border-radius: 8px; width: 100%; max-width: 800px; padding: 30px; border: 1px solid var(--border-color); font-family: 'Inter', sans-serif;">
+                        <!-- Loaded dynamically -->
+                    </div>
+                </div>
+                <div class="modal-footer" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" id="btn-print-preview-close">Close Preview</button>
+                    <button type="button" class="btn btn-primary" id="btn-print-preview-download">
+                        <i class="fa-solid fa-download"></i> Save as PDF
+                    </button>
+                    <button type="button" class="btn btn-success" id="btn-print-preview-print">
+                        <i class="fa-solid fa-print"></i> Print Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Printable Report Area (Used solely by html2pdf) -->
+    <div id="pdf-report-template" style="display: none;">
+        <div class="pdf-container">
+            <div class="pdf-header">
+                <div class="pdf-brand">
+                    <h2>J & D Institute of Nursing</h2>
+                    <p>Employee Leave Summary Report</p>
+                </div>
+                <div class="pdf-meta">
+                    <p><strong>Year:</strong> <span class="pdf-meta-year">2026</span></p>
+                    <p><strong>Report Date:</strong> <span class="pdf-meta-date">02-Aug-2026</span></p>
+                </div>
+            </div>
+            
+            <hr class="pdf-divider">
+
+            <div class="pdf-stats">
+                <div class="pdf-stat-box">
+                    <span class="pdf-stat-label">Total Staff</span>
+                    <span class="pdf-stat-val" id="pdf-stat-tutors">0</span>
+                </div>
+                <div class="pdf-stat-box">
+                    <span class="pdf-stat-label">Total Logged Leaves</span>
+                    <span class="pdf-stat-val" id="pdf-stat-leaves">0</span>
+                </div>
+                <div class="pdf-stat-box">
+                    <span class="pdf-stat-label">Active Leaves Today</span>
+                    <span class="pdf-stat-val" id="pdf-stat-active">0</span>
+                </div>
+            </div>
+
+            <div class="pdf-section">
+                <h3>Leave Balance Ledger Summary</h3>
+                <table class="pdf-table" id="pdf-ledger-table">
+                    <thead>
+                        <!-- Will be populated dynamically -->
+                    </thead>
+                    <tbody>
+                        <!-- Will be populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pdf-section page-break-before">
+                <h3>Detailed Chronological Logs</h3>
+                <table class="pdf-table" id="pdf-logs-table">
+                    <thead>
+                        <tr>
+                            <th>Tutor / Employee</th>
+                            <th>Role</th>
+                            <th>Leave Type</th>
+                            <th>Start Date</th>
+                            <th>End Date</th>
+                            <th>Days</th>
+                            <th>Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Will be populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pdf-footer">
+                <p>Report generated automatically by J & D Institute of Nursing.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Floating Toast Container -->
+    <div id="toast-container" style="position: fixed; top: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; pointer-events: none;"></div>
+
+    <!-- Main JavaScript App -->
+    <script src="app.js"></script>
+</body>
+</html>
