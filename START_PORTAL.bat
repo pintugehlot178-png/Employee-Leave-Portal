@@ -12,7 +12,7 @@ if errorlevel 1 (
     echo [ERROR] Node.js is not installed!
     echo Please install Node.js from https://nodejs.org
     echo Opening static index.html fallback...
-    start index.html
+    start public\index.html
     pause
     exit /b
 )

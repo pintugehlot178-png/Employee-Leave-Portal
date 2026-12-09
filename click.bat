@@ -5,5 +5,5 @@ if %errorlevel% equ 0 (
     call START_PORTAL.bat
 ) else (
     echo Launching Portal in default browser...
-    start index.html
+    start public\index.html
 )

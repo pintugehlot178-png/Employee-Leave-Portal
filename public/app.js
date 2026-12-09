@@ -187,7 +187,7 @@ class TutorLeaveApp {
             }
         } else {
             this.state = JSON.parse(JSON.stringify(DEMO_DATA));
-            this.saveState();
+            localStorage.setItem('tutor_leave_portal_state', JSON.stringify(this.state));
         }
 
         // Apply theme preference
@@ -268,6 +268,7 @@ class TutorLeaveApp {
 
             const data = await res.json();
             if (data && data.success && data.state) {
+                if (this.syncDebounceTimer) { clearTimeout(this.syncDebounceTimer); this.syncDebounceTimer = null; }
                 if (data.state.employees && data.state.employees.length > 0) {
                     this.state = data.state;
                     localStorage.setItem('tutor_leave_portal_state', JSON.stringify(this.state));

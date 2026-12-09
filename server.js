@@ -46,8 +46,9 @@ app.use(async (req, res, next) => {
     }
 });
 
-// Serve static frontend assets
-app.use(express.static(__dirname, {
+// Serve static frontend assets from public/
+const publicDir = path.join(__dirname, 'public');
+app.use(express.static(publicDir, {
     setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -144,12 +145,12 @@ app.get('/api/holidays', async (req, res) => {
     }
 });
 
-// Fallback: route any unknown GET request to index.html for SPA support
+// Fallback: route any unknown GET request to public/index.html for SPA support
 app.get('*', (req, res) => {
     if (req.path.startsWith('/api')) {
         return res.status(404).json({ error: 'Endpoint not found' });
     }
-    res.sendFile(path.join(__dirname, 'index.html'));
+    res.sendFile(path.join(publicDir, 'index.html'));
 });
 
 // Start local server if executed directly
