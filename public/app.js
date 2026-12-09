@@ -1732,14 +1732,14 @@ class TutorLeaveApp {
                     }
                 });
 
-                if (!isCellOffDay && N > 0) {
+                if (!isCellOffDay && N > 0 && paidLeaveCountOnDate > 0) {
                     const policyPill = document.createElement('div');
                     if (paidLeaveCountOnDate >= maxPaidAllowed) {
                         policyPill.className = 'cal-policy-pill cal-policy-full';
                         policyPill.textContent = '75% Cap Full (LWP Only)';
                         policyPill.title = `${paidLeaveCountOnDate}/${maxPaidAllowed} paid leave slot(s) filled. Any new paid leave on this date converts to LWP under the 75% presence rule.`;
                         eventsContainer.appendChild(policyPill);
-                    } else if (paidLeaveCountOnDate > 0) {
+                    } else {
                         const slotsLeft = maxPaidAllowed - paidLeaveCountOnDate;
                         policyPill.className = 'cal-policy-pill cal-policy-open';
                         policyPill.textContent = `${slotsLeft} Paid Slot${slotsLeft > 1 ? 's' : ''} Open`;
@@ -3056,10 +3056,14 @@ class TutorLeaveApp {
         
         monthHeader.textContent = monthNames[month];
 
-        // Filter holidays matching active year and display month
+        // Filter & deduplicate holidays matching active year and display month
+        const seenDates = new Set();
         const monthlyHolidays = this.state.holidays.filter(h => {
             const hDate = new Date(h.date);
-            return hDate.getFullYear() === year && hDate.getMonth() === month;
+            if (hDate.getFullYear() !== year || hDate.getMonth() !== month) return false;
+            if (seenDates.has(h.date)) return false;
+            seenDates.add(h.date);
+            return true;
         });
 
         listContainer.innerHTML = '';
@@ -3075,16 +3079,16 @@ class TutorLeaveApp {
             
             const dateObj = new Date(h.date);
             const dateStr = dateObj.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+            const delBtnHtml = this.isAdmin()
+                ? `<button type="button" class="btn btn-text btn-sm" style="color:var(--danger); padding:0; height:auto; width:auto; border:none; background:transparent; cursor:pointer;" title="Delete Holiday" onclick="app.handleDeleteHoliday('${h.date}')"><i class="fa-solid fa-trash-can" style="font-size:11px;"></i></button>`
+                : '';
 
             item.innerHTML = `
                 <div>
                     <span style="font-weight:700; color:var(--warning); margin-right:8px;">${dateStr}</span>
                     <span style="color:var(--text-primary); font-weight:600;">${h.name}</span>
                 </div>
-                <button type="button" class="btn btn-text btn-sm" style="color:var(--danger); padding:0; height:auto; width:auto; border:none; background:transparent; cursor:pointer;" 
-                        title="Delete Holiday" onclick="app.handleDeleteHoliday('${h.date}')">
-                    <i class="fa-solid fa-trash-can" style="font-size:11px;"></i>
-                </button>
+                ${delBtnHtml}
             `;
             listContainer.appendChild(item);
         });
