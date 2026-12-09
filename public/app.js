@@ -129,11 +129,21 @@ class TutorLeaveApp {
     constructor() {
         this.state = null;
         this.currentView = localStorage.getItem('tutor_leave_current_view') || 'dashboard';
-        this.currentCalendarDate = new Date(2026, 7, 1); // Default showing Aug 2026 matching local year demo
-        this.currentDailyDate = new Date(); // Defaults to current date
+        const _now = new Date();
+        this.currentCalendarDate = new Date(_now.getFullYear(), _now.getMonth(), 1);
+        this.currentDailyDate = new Date();
         this.cloudSyncEnabled = window.location.protocol.startsWith('http');
         this.isSyncing = false;
         this.syncDebounceTimer = null;
+        this.authToken = localStorage.getItem('tutor_leave_auth_token') || '';
+        this.currentUser = null;
+        try {
+            const savedUser = localStorage.getItem('tutor_leave_auth_user');
+            if (savedUser) this.currentUser = JSON.parse(savedUser);
+        } catch {
+            this.currentUser = null;
+        }
+        this.loginRoleHint = 'all';
         this.init();
     }
 
@@ -212,25 +222,389 @@ class TutorLeaveApp {
 
         // Initialize UI Elements
         this.registerEventListeners();
+        this.initAuthUI();
         this.populateYearSelector();
-        this.switchView(this.currentView);
-        this.renderAll();
 
-        // Initialize Cloud Sync with Neon PostgreSQL
+        // Default month dropdowns to the current month
+        const currentMonthIdx = new Date().getMonth();
+        ['payroll-month-select', 'payslip-month-select', 'ledger-month-select'].forEach(selId => {
+            const sel = document.getElementById(selId);
+            if (sel) sel.value = String(currentMonthIdx);
+        });
+
+        // Verify session & unlock portal or show Login Gate
+        this.checkExistingSession();
+    }
+
+    isAdmin() {
+        return !this.currentUser || this.currentUser.role === 'admin';
+    }
+
+    isTutor() {
+        return Boolean(this.currentUser && this.currentUser.role === 'tutor');
+    }
+
+    getSelfEmployee() {
+        if (!this.isTutor() || !this.currentUser || !this.state) return null;
+        return (this.state.employees || []).find(e => e.id === this.currentUser.employeeId) || null;
+    }
+
+    getAuthHeaders(extra = {}) {
+        const headers = { ...extra };
+        if (this.authToken) {
+            headers['Authorization'] = `Bearer ${this.authToken}`;
+        }
+        return headers;
+    }
+
+    initAuthUI() {
+        const tabs = document.querySelectorAll('.login-role-tab');
+        const hintText = document.getElementById('login-hint-text');
+        const userInput = document.getElementById('login-username');
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                tabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                this.loginRoleHint = tab.getAttribute('data-role') || 'all';
+                if (this.loginRoleHint === 'admin') {
+                    if (userInput) userInput.placeholder = 'Enter Admin Login ID (default: admin)';
+                    if (hintText) hintText.textContent = 'Admin Login: Full portal management (default ID: admin).';
+                } else if (this.loginRoleHint === 'tutor') {
+                    if (userInput) userInput.placeholder = 'Enter your Tutor Login ID';
+                    if (hintText) hintText.textContent = 'Tutor Login: Log leaves, check calendar availability, leave logs, policy & monthly salary slip.';
+                } else {
+                    if (userInput) userInput.placeholder = 'Enter Admin ID or Tutor Login ID';
+                    if (hintText) hintText.textContent = 'Tutors: Use the Login ID & Password assigned by the Administrator.';
+                }
+            });
+        });
+
+        const togglePassBtn = document.getElementById('btn-toggle-login-pass');
+        const passInput = document.getElementById('login-password');
+        if (togglePassBtn && passInput) {
+            togglePassBtn.addEventListener('click', () => {
+                const isPwd = passInput.type === 'password';
+                passInput.type = isPwd ? 'text' : 'password';
+                togglePassBtn.innerHTML = isPwd
+                    ? '<i class="fa-regular fa-eye-slash"></i>'
+                    : '<i class="fa-regular fa-eye"></i>';
+            });
+        }
+
+        const loginForm = document.getElementById('form-login');
+        if (loginForm) {
+            loginForm.addEventListener('submit', (e) => this.handleLoginSubmit(e));
+        }
+
+        const logoutBtn = document.getElementById('btn-logout');
+        if (logoutBtn) {
+            logoutBtn.addEventListener('click', () => this.handleLogout());
+        }
+
+        const cpOpenBtn = document.getElementById('btn-open-change-password');
+        if (cpOpenBtn) {
+            cpOpenBtn.addEventListener('click', () => this.openChangePasswordModal());
+        }
+        const cpCloseBtn = document.getElementById('modal-change-password-close');
+        const cpCancelBtn = document.getElementById('modal-change-password-cancel');
+        if (cpCloseBtn) cpCloseBtn.addEventListener('click', () => this.closeChangePasswordModal());
+        if (cpCancelBtn) cpCancelBtn.addEventListener('click', () => this.closeChangePasswordModal());
+
+        const cpForm = document.getElementById('form-change-password');
+        if (cpForm) {
+            cpForm.addEventListener('submit', (e) => this.handleChangePasswordSubmit(e));
+        }
+    }
+
+    async checkExistingSession() {
+        if (!this.authToken || !this.currentUser) {
+            this.showLoginGate();
+            return;
+        }
+
+        if (this.cloudSyncEnabled) {
+            try {
+                const res = await fetch('/api/auth/status', {
+                    headers: this.getAuthHeaders({ 'Cache-Control': 'no-cache' })
+                });
+                const data = await res.json();
+                if (data && data.authenticated && data.user) {
+                    this.currentUser = data.user;
+                    localStorage.setItem('tutor_leave_auth_user', JSON.stringify(this.currentUser));
+                    this.unlockPortalAfterLogin();
+                    return;
+                }
+                this.clearSession();
+                this.showLoginGate();
+                return;
+            } catch {
+                this.unlockPortalAfterLogin();
+                return;
+            }
+        } else {
+            this.unlockPortalAfterLogin();
+        }
+    }
+
+    showLoginGate() {
+        const overlay = document.getElementById('login-overlay');
+        const appMain = document.getElementById('app-main-container');
+        if (overlay) overlay.style.display = 'flex';
+        if (appMain) appMain.style.display = 'none';
+    }
+
+    unlockPortalAfterLogin() {
+        const overlay = document.getElementById('login-overlay');
+        const appMain = document.getElementById('app-main-container');
+        if (overlay) overlay.style.display = 'none';
+        if (appMain) appMain.style.display = 'flex';
+
+        this.applyRolePermissions();
+
+        const allowedViews = this.getAllowedViewsForRole();
+        if (!allowedViews.includes(this.currentView)) {
+            this.currentView = 'dashboard';
+        }
+        this.switchView(this.currentView);
         this.initCloudSync();
+    }
+
+    getAllowedViewsForRole() {
+        if (this.isTutor()) {
+            return ['dashboard', 'calendar', 'leave-logs', 'payroll', 'policy'];
+        }
+        return ['dashboard', 'calendar', 'daily-attendance', 'employees', 'quotas', 'leave-logs', 'ledger', 'payroll', 'policy'];
+    }
+
+    applyRolePermissions() {
+        const isTutor = this.isTutor();
+
+        document.querySelectorAll('.sidebar-menu .menu-item').forEach(item => {
+            const roles = (item.getAttribute('data-roles') || 'admin').split(',');
+            const roleKey = isTutor ? 'tutor' : 'admin';
+            item.style.display = roles.includes(roleKey) ? 'flex' : 'none';
+        });
+
+        const navDash = document.getElementById('nav-label-dashboard');
+        const navLogs = document.getElementById('nav-label-logs');
+        const navPayroll = document.getElementById('nav-label-payroll');
+        if (navDash) navDash.textContent = isTutor ? 'My Leave Balance' : 'Dashboard';
+        if (navLogs) navLogs.textContent = isTutor ? 'My Leave Logs' : 'Leave History';
+        if (navPayroll) navPayroll.textContent = isTutor ? 'My Salary Slip' : 'Salary Report';
+
+        const userAvatar = document.getElementById('sidebar-user-avatar');
+        const userName = document.getElementById('sidebar-user-name');
+        const userRole = document.getElementById('sidebar-user-role');
+        if (this.currentUser) {
+            const dName = this.currentUser.displayName || 'User';
+            if (userAvatar) userAvatar.textContent = this.getInitials(dName);
+            if (userName) userName.textContent = dName;
+            if (userRole) userRole.textContent = isTutor ? (this.currentUser.designation || 'Tutor Account') : 'Administrator';
+        }
+
+        const adminDash = document.getElementById('admin-dashboard-content');
+        const tutorDash = document.getElementById('tutor-dashboard-content');
+        if (adminDash) adminDash.style.display = isTutor ? 'none' : 'block';
+        if (tutorDash) tutorDash.style.display = isTutor ? 'block' : 'none';
+
+        const btnHoliday = document.getElementById('btn-cal-add-holiday');
+        const btnSwaps = document.getElementById('btn-cal-manage-swaps');
+        if (btnHoliday) btnHoliday.style.display = isTutor ? 'none' : 'inline-flex';
+        if (btnSwaps) btnSwaps.style.display = isTutor ? 'none' : 'inline-flex';
+
+        const historyFilterWrap = document.getElementById('history-filter-employee-wrap');
+        const historyActionCol = document.getElementById('history-action-col');
+        const historyTitle = document.getElementById('history-card-title');
+        if (historyFilterWrap) historyFilterWrap.style.display = isTutor ? 'none' : 'flex';
+        if (historyActionCol) historyActionCol.style.display = isTutor ? 'none' : '';
+        if (historyTitle) {
+            historyTitle.innerHTML = isTutor
+                ? '<i class="fa-solid fa-list-ul"></i> My Leave Logs'
+                : '<i class="fa-solid fa-list-ul"></i> Leave Ledger Log';
+        }
+
+        const adminPayrollWrap = document.getElementById('payroll-admin-report-wrapper');
+        const tutorPayslipWrap = document.getElementById('tutor-payslip-wrapper');
+        if (adminPayrollWrap) adminPayrollWrap.style.display = isTutor ? 'none' : 'block';
+        if (tutorPayslipWrap) tutorPayslipWrap.style.display = isTutor ? 'block' : 'none';
+    }
+
+    async handleLoginSubmit(e) {
+        e.preventDefault();
+        const userId = (document.getElementById('login-username')?.value || '').trim();
+        const password = (document.getElementById('login-password')?.value || '').trim();
+        const errBox = document.getElementById('login-error-msg');
+        const submitBtn = document.getElementById('btn-login-submit');
+
+        if (errBox) errBox.style.display = 'none';
+        if (!userId || !password) return;
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Signing in...';
+        }
+
+        try {
+            if (this.cloudSyncEnabled) {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, password, roleHint: this.loginRoleHint })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Invalid Login ID or Password.');
+                }
+                this.authToken = data.token;
+                this.currentUser = data.user;
+                localStorage.setItem('tutor_leave_auth_token', this.authToken);
+                localStorage.setItem('tutor_leave_auth_user', JSON.stringify(this.currentUser));
+                document.getElementById('login-password').value = '';
+                this.unlockPortalAfterLogin();
+                this.showToast(`Welcome, ${this.currentUser.displayName}!`);
+            } else {
+                const adminUser = localStorage.getItem('tutor_leave_local_admin_user') || 'admin';
+                const adminPass = localStorage.getItem('tutor_leave_local_admin_pass') || 'admin123';
+                if (this.loginRoleHint !== 'tutor' && userId.toLowerCase() === adminUser.toLowerCase() && password === adminPass) {
+                    this.authToken = 'offline-admin';
+                    this.currentUser = { role: 'admin', username: adminUser, displayName: 'Administrator', employeeId: null };
+                } else if (this.loginRoleHint !== 'admin') {
+                    const matchedEmp = (this.state.employees || []).find(emp =>
+                        emp.status === 'Active' &&
+                        (emp.loginId || '').toLowerCase() === userId.toLowerCase() &&
+                        (emp.loginPassword || 'tutor123') === password
+                    );
+                    if (!matchedEmp) throw new Error('Invalid Login ID or Password.');
+                    this.authToken = 'offline-tutor-' + matchedEmp.id;
+                    this.currentUser = {
+                        role: 'tutor',
+                        username: matchedEmp.loginId,
+                        displayName: matchedEmp.name,
+                        designation: matchedEmp.role || 'Tutor',
+                        employeeId: matchedEmp.id
+                    };
+                } else {
+                    throw new Error('Invalid Login ID or Password.');
+                }
+                localStorage.setItem('tutor_leave_auth_token', this.authToken);
+                localStorage.setItem('tutor_leave_auth_user', JSON.stringify(this.currentUser));
+                document.getElementById('login-password').value = '';
+                this.unlockPortalAfterLogin();
+            }
+        } catch (err) {
+            if (errBox) {
+                errBox.textContent = err.message || 'Login failed. Please verify your credentials.';
+                errBox.style.display = 'block';
+            }
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In to Portal';
+            }
+        }
+    }
+
+    clearSession() {
+        this.authToken = '';
+        this.currentUser = null;
+        localStorage.removeItem('tutor_leave_auth_token');
+        localStorage.removeItem('tutor_leave_auth_user');
+    }
+
+    handleLogout() {
+        this.clearSession();
+        this.currentView = 'dashboard';
+        localStorage.setItem('tutor_leave_current_view', 'dashboard');
+        this.showLoginGate();
+        this.showToast('Signed out successfully.');
+    }
+
+    openChangePasswordModal() {
+        const modal = document.getElementById('modal-change-password');
+        const form = document.getElementById('form-change-password');
+        const userGroup = document.getElementById('cp-username-group');
+        const userField = document.getElementById('cp-new-username');
+        if (form) form.reset();
+        if (userGroup && userField) {
+            if (this.isAdmin()) {
+                userGroup.style.display = 'block';
+                userField.value = this.currentUser?.username || 'admin';
+            } else {
+                userGroup.style.display = 'none';
+            }
+        }
+        if (modal) modal.classList.add('open');
+    }
+
+    closeChangePasswordModal() {
+        const modal = document.getElementById('modal-change-password');
+        if (modal) modal.classList.remove('open');
+    }
+
+    async handleChangePasswordSubmit(e) {
+        e.preventDefault();
+        const currentPassword = document.getElementById('cp-current-password')?.value || '';
+        const newPassword = document.getElementById('cp-new-password')?.value || '';
+        const newUsername = document.getElementById('cp-new-username')?.value || '';
+
+        if (this.cloudSyncEnabled) {
+            try {
+                const res = await fetch('/api/auth/change-password', {
+                    method: 'POST',
+                    headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ currentPassword, newPassword, newUsername })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Could not update password');
+                }
+                if (data.token) {
+                    this.authToken = data.token;
+                    localStorage.setItem('tutor_leave_auth_token', this.authToken);
+                }
+                if (data.user) {
+                    this.currentUser = data.user;
+                    localStorage.setItem('tutor_leave_auth_user', JSON.stringify(this.currentUser));
+                }
+                this.closeChangePasswordModal();
+                this.showToast(data.message || 'Credentials updated!');
+            } catch (err) {
+                this.showPortalDialog('Update Failed', err.message);
+            }
+        } else {
+            if (this.isAdmin()) {
+                localStorage.setItem('tutor_leave_local_admin_user', newUsername.trim() || 'admin');
+                localStorage.setItem('tutor_leave_local_admin_pass', newPassword.trim());
+            } else {
+                const selfEmp = this.getSelfEmployee();
+                if (selfEmp) {
+                    selfEmp.loginPassword = newPassword.trim();
+                    localStorage.setItem('tutor_leave_portal_state', JSON.stringify(this.state));
+                }
+            }
+            this.closeChangePasswordModal();
+            this.showToast('Password updated locally.');
+        }
     }
 
     initCloudSync() {
         const badge = document.getElementById('cloud-sync-status');
-        if (badge) {
+        if (badge && !badge._cloudWired) {
+            badge._cloudWired = true;
             badge.addEventListener('click', () => {
                 this.showToast('Checking cloud database connection...', 'info');
                 this.fetchCloudState(true);
             });
         }
 
-        window.addEventListener('online', () => this.fetchCloudState());
-        window.addEventListener('offline', () => this.updateSyncStatusBadge('offline', 'Offline Mode'));
+        if (!this._onlineListenersWired) {
+            this._onlineListenersWired = true;
+            window.addEventListener('online', () => {
+                if (this.currentUser) this.fetchCloudState();
+            });
+            window.addEventListener('offline', () => this.updateSyncStatusBadge('offline', 'Offline Mode'));
+        }
 
         if (!this.cloudSyncEnabled) {
             this.updateSyncStatusBadge('offline', 'Local Offline');
@@ -253,7 +627,7 @@ class TutorLeaveApp {
     }
 
     async fetchCloudState(isManual = false) {
-        if (!this.cloudSyncEnabled) {
+        if (!this.cloudSyncEnabled || !this.authToken) {
             this.updateSyncStatusBadge('offline', 'Local Offline');
             return;
         }
@@ -262,8 +636,13 @@ class TutorLeaveApp {
 
         try {
             const res = await fetch('/api/state', {
-                headers: { 'Cache-Control': 'no-cache' }
+                headers: this.getAuthHeaders({ 'Cache-Control': 'no-cache' })
             });
+            if (res.status === 401) {
+                this.clearSession();
+                this.showLoginGate();
+                return;
+            }
             if (!res.ok) throw new Error('HTTP ' + res.status);
 
             const data = await res.json();
@@ -273,7 +652,7 @@ class TutorLeaveApp {
                     this.state = data.state;
                     localStorage.setItem('tutor_leave_portal_state', JSON.stringify(this.state));
                     this.renderAll();
-                } else if (this.state && this.state.employees && this.state.employees.length > 0) {
+                } else if (this.isAdmin() && this.state && this.state.employees && this.state.employees.length > 0) {
                     await this.pushCloudStateNow();
                 }
 
@@ -294,14 +673,19 @@ class TutorLeaveApp {
     }
 
     async pushCloudStateNow() {
-        if (!this.cloudSyncEnabled || !this.state) return;
+        if (!this.cloudSyncEnabled || !this.state || !this.authToken || !this.isAdmin()) return;
 
         try {
             const res = await fetch('/api/state', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ state: this.state })
             });
+            if (res.status === 401) {
+                this.clearSession();
+                this.showLoginGate();
+                return;
+            }
             const data = await res.json();
             if (data && data.success) {
                 this.updateSyncStatusBadge('synced', 'Cloud Synced');
@@ -314,12 +698,33 @@ class TutorLeaveApp {
         }
     }
 
+    async pushSingleLeaveToCloud(leaveObj) {
+        if (!this.cloudSyncEnabled || !this.authToken) return;
+        this.updateSyncStatusBadge('syncing', 'Saving...');
+        try {
+            const res = await fetch('/api/leaves', {
+                method: 'POST',
+                headers: this.getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ leave: leaveObj })
+            });
+            const data = await res.json();
+            if (data && data.success) {
+                this.updateSyncStatusBadge('synced', 'Cloud Synced');
+            } else {
+                throw new Error(data.error || 'Failed to save leave');
+            }
+        } catch (err) {
+            console.warn('Single leave cloud sync failed:', err.message);
+            this.updateSyncStatusBadge('offline', 'Offline Cache');
+        }
+    }
+
     saveState() {
         // 1. Instant local persistence
         localStorage.setItem('tutor_leave_portal_state', JSON.stringify(this.state));
 
-        // 2. Debounced background sync to Neon cloud database
-        if (this.cloudSyncEnabled) {
+        // 2. Debounced background sync to Neon cloud database (Admin full state)
+        if (this.cloudSyncEnabled && this.isAdmin()) {
             this.updateSyncStatusBadge('syncing', 'Saving...');
             if (this.syncDebounceTimer) {
                 clearTimeout(this.syncDebounceTimer);
@@ -359,7 +764,9 @@ class TutorLeaveApp {
             yearSelect.addEventListener('change', (e) => {
                 this.state.activeYear = parseInt(e.target.value);
                 this.currentCalendarDate.setFullYear(this.state.activeYear);
-                this.saveState();
+                if (this.isAdmin()) {
+                    this.saveState();
+                }
                 this.renderAll();
             });
         }
@@ -563,8 +970,8 @@ class TutorLeaveApp {
         document.getElementById('btn-cal-prev').addEventListener('click', () => this.adjustCalendarMonth(-1));
         document.getElementById('btn-cal-next').addEventListener('click', () => this.adjustCalendarMonth(1));
         document.getElementById('btn-cal-today').addEventListener('click', () => {
-            this.currentCalendarDate = new Date();
-            this.currentCalendarDate.setFullYear(this.state.activeYear);
+            const now = new Date();
+            this.currentCalendarDate = new Date(now.getFullYear(), now.getMonth(), 1);
             this.renderCalendar();
         });
         document.getElementById('btn-cal-add-leave').addEventListener('click', () => this.openLogLeaveModal());
@@ -640,6 +1047,38 @@ class TutorLeaveApp {
         const payrollMonthSelect = document.getElementById('payroll-month-select');
         if (payrollMonthSelect) {
             payrollMonthSelect.addEventListener('change', () => this.renderSalaryReport());
+        }
+
+        // Tutor Payslip month selector & actions
+        const payslipMonthSelect = document.getElementById('payslip-month-select');
+        if (payslipMonthSelect) {
+            payslipMonthSelect.addEventListener('change', () => this.renderTutorSalarySlip());
+        }
+
+        const btnPrintPayslip = document.getElementById('btn-print-payslip');
+        if (btnPrintPayslip) {
+            btnPrintPayslip.addEventListener('click', () => {
+                document.body.classList.add('printing-payslip-active');
+                window.print();
+                setTimeout(() => {
+                    document.body.classList.remove('printing-payslip-active');
+                }, 1000);
+            });
+        }
+
+        const btnDownloadPayslipPdf = document.getElementById('btn-download-payslip-pdf');
+        if (btnDownloadPayslipPdf) {
+            btnDownloadPayslipPdf.addEventListener('click', () => this.downloadSalarySlipPdf('payslip-render-container'));
+        }
+
+        const modalSlipClose = document.getElementById('modal-salary-slip-close');
+        const btnModalSlipClose = document.getElementById('btn-modal-slip-close');
+        if (modalSlipClose) modalSlipClose.addEventListener('click', () => document.getElementById('modal-salary-slip')?.classList.remove('open'));
+        if (btnModalSlipClose) btnModalSlipClose.addEventListener('click', () => document.getElementById('modal-salary-slip')?.classList.remove('open'));
+
+        const btnModalSlipPdf = document.getElementById('btn-modal-slip-pdf');
+        if (btnModalSlipPdf) {
+            btnModalSlipPdf.addEventListener('click', () => this.downloadSalarySlipPdf('admin-payslip-modal-content'));
         }
 
         // Print Salary Report Button
@@ -737,6 +1176,10 @@ class TutorLeaveApp {
     }
 
     switchView(viewName) {
+        const allowed = this.getAllowedViewsForRole();
+        if (!allowed.includes(viewName)) {
+            viewName = 'dashboard';
+        }
         this.currentView = viewName;
         localStorage.setItem('tutor_leave_current_view', viewName);
         
@@ -761,16 +1204,25 @@ class TutorLeaveApp {
         // Update Header Titles
         const pageTitle = document.getElementById('page-title');
         const pageSubtitle = document.getElementById('page-subtitle');
-        
+        const isTutor = this.isTutor();
+
         const titleMap = {
-            'dashboard': { title: 'Dashboard Overview', sub: 'Key statistics & system metrics' },
-            'calendar': { title: 'Tutor Attendance Calendar', sub: 'Interactive grid: click any date cell to log leaves' },
+            'dashboard': isTutor
+                ? { title: 'My Leave Balance', sub: `Welcome, ${this.currentUser?.displayName || 'Tutor'} — Remaining balances & leave overview` }
+                : { title: 'Dashboard Overview', sub: 'Key statistics & system metrics' },
+            'calendar': isTutor
+                ? { title: 'Attendance Calendar', sub: 'See who has logged leave & click any date to check policy and apply' }
+                : { title: 'Tutor Attendance Calendar', sub: 'Interactive grid: click any date cell to log leaves' },
             'daily-attendance': { title: 'Daily Attendance Report', sub: 'Duty roster, faculty presence statistics, and shareable attendance register' },
-            'employees': { title: 'Tutor Directory', sub: 'Add and manage academy instructors' },
+            'employees': { title: 'Tutor Directory', sub: 'Add and manage academy instructors & login credentials' },
             'quotas': { title: 'Yearly Entitlements', sub: 'Configure default quotas and custom leave rules' },
-            'leave-logs': { title: 'Leave Ledger History', sub: 'Chronological list of all logged leave activities' },
+            'leave-logs': isTutor
+                ? { title: 'My Leave Logs', sub: 'History of your submitted leave requests and policy remarks' }
+                : { title: 'Leave Ledger History', sub: 'Chronological list of all logged leave activities' },
             'ledger': { title: 'Balance Ledger Matrix', sub: 'Real-time overview of allowed, utilized, and remaining leaves' },
-            'payroll': { title: 'Monthly Salary Report', sub: 'Calculates basic salary, LWP days, deductions, and net payable salaries for all active tutors' },
+            'payroll': isTutor
+                ? { title: 'My Salary Slip', sub: 'Select a month to view, print, or download your official salary slip' }
+                : { title: 'Monthly Salary Report', sub: 'Calculates basic salary, LWP days, deductions, and net payable salaries for all active tutors' },
             'policy': { title: 'Academy Leave Policy', sub: 'Official guidelines, pro-rata calculations, and print-out formats' }
         };
 
@@ -822,9 +1274,13 @@ class TutorLeaveApp {
             this.renderEmployeeStatement();
             this.renderAttendanceReport();
         }
-        // Payroll view (Salary Report)
+        // Payroll view (Salary Report or Tutor Salary Slip)
         else if (this.currentView === 'payroll') {
-            this.renderSalaryReport();
+            if (this.isTutor()) {
+                this.renderTutorSalarySlip();
+            } else {
+                this.renderSalaryReport();
+            }
         }
     }
 
@@ -938,6 +1394,7 @@ class TutorLeaveApp {
 
         // Render violations
         list.innerHTML = violations.map(v => `<li>${v}</li>`).join('');
+        btnGrant.style.display = this.isTutor() ? 'none' : 'inline-flex';
 
         const closeModal = () => {
             modal.classList.remove('open');
@@ -1241,10 +1698,18 @@ class TutorLeaveApp {
                 const eventsContainer = document.createElement('div');
                 eventsContainer.className = 'calendar-events-container';
 
+                // Check 75% staff presence rule availability on this date
+                const cellDateObj = this.parseLocalDate(cell.dateStr);
+                const isCellOffDay = this.isNonWorkDay(cellDateObj);
+                const N = activeTutors.length;
+                const maxPaidAllowed = Math.max(0, N - Math.ceil(N * 0.75));
+                let paidLeaveCountOnDate = 0;
+
                 // Find leaves active on this cell's date
                 activeTutorsLeaves.forEach(item => {
                     if (item.leavesMap.has(cell.dateStr)) {
                         const info = item.leavesMap.get(cell.dateStr);
+                        if (info.type !== 'LWP') paidLeaveCountOnDate++;
                         const badge = document.createElement('div');
                         
                         const badgeClass = info.isSandwich 
@@ -1257,12 +1722,31 @@ class TutorLeaveApp {
 
                         badge.innerHTML = `<span>${item.emp.name}: ${info.type}</span> ${sandwichIcon}`;
                         
-                        // Detailed tooltip info
-                        badge.title = `Tutor: ${item.emp.name}\nType: ${info.type} (${info.isSandwich ? 'Sandwich' : 'Regular'})\nRemarks: "${info.remarks || 'None'}"`;
+                        // Detailed tooltip info (hide other tutors' personal remarks when logged in as Tutor)
+                        const showRemarks = this.isAdmin() || (this.currentUser && item.emp.id === this.currentUser.employeeId);
+                        badge.title = showRemarks
+                            ? `Tutor: ${item.emp.name}\nType: ${info.type} (${info.isSandwich ? 'Sandwich' : 'Regular'})\nRemarks: "${info.remarks || 'None'}"`
+                            : `Tutor: ${item.emp.name}\nType: ${info.type} (${info.isSandwich ? 'Sandwich' : 'Regular'})`;
                         
                         eventsContainer.appendChild(badge);
                     }
                 });
+
+                if (!isCellOffDay && N > 0) {
+                    const policyPill = document.createElement('div');
+                    if (paidLeaveCountOnDate >= maxPaidAllowed) {
+                        policyPill.className = 'cal-policy-pill cal-policy-full';
+                        policyPill.textContent = '75% Cap Full (LWP Only)';
+                        policyPill.title = `${paidLeaveCountOnDate}/${maxPaidAllowed} paid leave slot(s) filled. Any new paid leave on this date converts to LWP under the 75% presence rule.`;
+                        eventsContainer.appendChild(policyPill);
+                    } else if (paidLeaveCountOnDate > 0) {
+                        const slotsLeft = maxPaidAllowed - paidLeaveCountOnDate;
+                        policyPill.className = 'cal-policy-pill cal-policy-open';
+                        policyPill.textContent = `${slotsLeft} Paid Slot${slotsLeft > 1 ? 's' : ''} Open`;
+                        policyPill.title = `${paidLeaveCountOnDate} tutor(s) on paid leave; ${slotsLeft} paid slot(s) remaining under the 75% presence rule.`;
+                        eventsContainer.appendChild(policyPill);
+                    }
+                }
 
                 cellDiv.appendChild(eventsContainer);
             }
@@ -1276,6 +1760,10 @@ class TutorLeaveApp {
        ========================================================================= */
 
     renderDashboard() {
+        if (this.isTutor()) {
+            this.renderTutorDashboard();
+            return;
+        }
         const activeTutors = this.state.employees.filter(e => e.status === 'Active');
         document.getElementById('stat-total-tutors').textContent = activeTutors.length;
 
@@ -1430,7 +1918,7 @@ class TutorLeaveApp {
         });
 
         if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No matching tutors/employees found.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" class="table-empty">No matching tutors/employees found.</td></tr>';
             return;
         }
 
@@ -1447,6 +1935,7 @@ class TutorLeaveApp {
             });
 
             const salaryVal = emp.salary !== undefined ? emp.salary : 40000;
+            const loginIdText = emp.loginId || '—';
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>
@@ -1462,6 +1951,7 @@ class TutorLeaveApp {
                         <h4>${emp.role}</h4>
                     </div>
                 </td>
+                <td><span class="badge badge-secondary" style="font-family: monospace; font-size: 11px;">${loginIdText}</span></td>
                 <td>${this.formatDisplayDate(emp.joiningDate)}</td>
                 <td><strong>₹ ${salaryVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
                 <td>
@@ -1471,7 +1961,7 @@ class TutorLeaveApp {
                     <span class="badge ${totalPending <= 2 ? 'badge-danger' : 'badge-success'} font-bold">${totalPending} Days left</span>
                 </td>
                 <td class="text-right">
-                    <button class="btn btn-secondary btn-icon-only" title="Edit Tutor" onclick="app.openTutorModal('${emp.id}')">
+                    <button class="btn btn-secondary btn-icon-only" title="Edit Tutor & Credentials" onclick="app.openTutorModal('${emp.id}')">
                         <i class="fa-solid fa-pen-to-square"></i>
                     </button>
                     <button class="btn btn-danger btn-icon-only" title="Delete Tutor" onclick="app.handleDeleteTutor('${emp.id}')">
@@ -1481,6 +1971,94 @@ class TutorLeaveApp {
             `;
             tbody.appendChild(tr);
         });
+    }
+
+    renderTutorDashboard() {
+        const emp = this.getSelfEmployee();
+        const welcomeEl = document.getElementById('tutor-dash-welcome');
+        const metaEl = document.getElementById('tutor-dash-meta');
+        const cardsGrid = document.getElementById('tutor-balance-cards');
+        const timeline = document.getElementById('tutor-recent-leaves-timeline');
+        const policySnap = document.getElementById('tutor-policy-snapshot');
+        if (!emp || !cardsGrid) return;
+
+        if (welcomeEl) welcomeEl.textContent = `Welcome, ${emp.name}`;
+        if (metaEl) metaEl.textContent = `${emp.role || 'Faculty'} • Joined ${this.formatDisplayDate(emp.joiningDate)} • Active Year: ${this.state.activeYear}`;
+
+        const balances = this.getTutorBalances(emp);
+        const eClCount = this.getTutorEmergencyClCount(emp.id, this.state.activeYear);
+
+        cardsGrid.innerHTML = '';
+        this.state.leaveTypes.forEach(lt => {
+            const bal = balances[lt.code] || { allowed: 0, taken: 0, pending: 0 };
+            const isLwp = lt.code === 'LWP';
+            const card = document.createElement('div');
+            card.className = 'tutor-bal-card';
+            card.innerHTML = `
+                <div class="tutor-bal-card-head">
+                    <span class="badge badge-${lt.code.toLowerCase()}">${lt.code}</span>
+                    <span class="text-muted" style="font-size: 11px; font-weight: 600;">${lt.name}</span>
+                </div>
+                <div class="tutor-bal-val">${isLwp ? bal.taken : bal.pending} <span style="font-size: 13px; font-weight: 600; color: var(--text-secondary);">${isLwp ? 'Days LWP' : 'Days Left'}</span></div>
+                <div class="tutor-bal-sub">
+                    ${isLwp ? 'Unpaid Leave Taken this year' : `Allowed: <strong>${bal.allowed}</strong> &bull; Taken: <strong>${bal.taken}</strong>`}
+                </div>
+            `;
+            cardsGrid.appendChild(card);
+        });
+
+        if (timeline) {
+            timeline.innerHTML = '';
+            const myLeaves = (this.state.leaves || [])
+                .filter(l => l.employeeId === emp.id && new Date(l.startDate).getFullYear() === this.state.activeYear)
+                .sort((a, b) => new Date(b.loggedAt || b.startDate) - new Date(a.loggedAt || a.startDate))
+                .slice(0, 5);
+
+            if (myLeaves.length === 0) {
+                timeline.innerHTML = '<div class="timeline-empty">You have not logged any leaves for this year.</div>';
+            } else {
+                myLeaves.forEach(l => {
+                    const leaveDateText = l.startDate === l.endDate
+                        ? this.formatDisplayDate(l.startDate)
+                        : `${this.formatDisplayDate(l.startDate)} to ${this.formatDisplayDate(l.endDate)}`;
+                    const exactDays = this.calculateProposedDuration(l.employeeId, l.leaveType, l.startDate, l.endDate);
+                    const item = document.createElement('div');
+                    item.className = 'timeline-item';
+                    item.innerHTML = `
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <div class="timeline-desc">
+                                <p><span class="badge badge-${l.leaveType.toLowerCase()}">${l.leaveType}</span> <strong>${leaveDateText}</strong> (${exactDays} Day${exactDays !== 1 ? 's' : ''})</p>
+                                <small class="text-muted">"${l.remarks || 'No remarks provided'}"</small>
+                            </div>
+                        </div>
+                    `;
+                    timeline.appendChild(item);
+                });
+            }
+        }
+
+        if (policySnap) {
+            const eClLeft = Math.max(0, 4 - eClCount);
+            const accruedNow = this.getTutorAccruedCLUpToMonth(emp, new Date().getMonth() + 1, this.state.activeYear);
+            policySnap.innerHTML = `
+                <div style="display: flex; flex-direction: column; gap: 12px; font-size: 12.5px; line-height: 1.5;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: var(--bg-secondary); border-radius: 8px;">
+                        <span><i class="fa-solid fa-bolt text-warning"></i> Emergency CLs Used</span>
+                        <span class="badge ${eClLeft === 0 ? 'badge-danger' : 'badge-warning'} font-bold">${eClCount} / 4 (${eClLeft} left)</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: var(--bg-secondary); border-radius: 8px;">
+                        <span><i class="fa-solid fa-calendar-check text-success"></i> CL Accrued up to this month</span>
+                        <span class="badge badge-cl font-bold">${accruedNow} Days</span>
+                    </div>
+                    <ul style="padding-left: 18px; margin: 4px 0 0 0; color: var(--text-secondary);">
+                        <li>Apply <strong>CL / COFF / EL</strong> at least <strong>2 days in advance</strong> (unless using Emergency CL).</li>
+                        <li>Max <strong>3 consecutive paid days</strong> &amp; <strong>3 paid days/week</strong>; 4th day onwards converts to LWP.</li>
+                        <li><strong>75% Staff Presence Rule:</strong> Minimum 75% faculty must be present each day (first-come, first-served).</li>
+                    </ul>
+                </div>
+            `;
+        }
     }
 
     getInitials(name) {
@@ -1515,6 +2093,10 @@ class TutorLeaveApp {
                 document.getElementById('tutor-role').value = emp.role;
                 document.getElementById('tutor-joining').value = emp.joiningDate;
                 document.getElementById('tutor-salary').value = emp.salary !== undefined ? emp.salary : 40000;
+                const loginIdEl = document.getElementById('tutor-login-id');
+                const loginPassEl = document.getElementById('tutor-login-password');
+                if (loginIdEl) loginIdEl.value = emp.loginId || '';
+                if (loginPassEl) loginPassEl.value = emp.loginPassword || 'tutor123';
                 
                 this.renderTutorCustomQuotaForm(emp);
                 if (emp.customEntitlements) {
@@ -1531,6 +2113,10 @@ class TutorLeaveApp {
             document.getElementById('tutor-role').value = '';
             document.getElementById('tutor-joining').value = '';
             document.getElementById('tutor-salary').value = 40000;
+            const loginIdEl = document.getElementById('tutor-login-id');
+            const loginPassEl = document.getElementById('tutor-login-password');
+            if (loginIdEl) loginIdEl.value = '';
+            if (loginPassEl) loginPassEl.value = 'tutor123';
             this.renderTutorCustomQuotaForm(null);
 
             // Reset preview info
@@ -2203,6 +2789,17 @@ class TutorLeaveApp {
         const role = document.getElementById('tutor-role').value.trim();
         const joiningDate = document.getElementById('tutor-joining').value;
         const salary = parseFloat(document.getElementById('tutor-salary').value) || 0;
+        let loginId = (document.getElementById('tutor-login-id')?.value || '').trim();
+        const loginPassword = (document.getElementById('tutor-login-password')?.value || '').trim() || 'tutor123';
+
+        if (!loginId) {
+            loginId = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || ('tutor' + Math.floor(Math.random() * 1000));
+        }
+        const duplicateId = this.state.employees.find(e => e.id !== id && (e.loginId || '').toLowerCase() === loginId.toLowerCase());
+        if (duplicateId || loginId.toLowerCase() === 'admin') {
+            this.showPortalDialog('Duplicate Login ID', `Login ID "${loginId}" is already in use. Please choose a unique Login ID.`);
+            return;
+        }
 
         // Parse Overrides
         let customEntitlements = null;
@@ -2226,13 +2823,13 @@ class TutorLeaveApp {
             if (index !== -1) {
                 this.state.employees[index] = {
                     ...this.state.employees[index],
-                    name, role, joiningDate, salary, customEntitlements
+                    name, role, joiningDate, salary, loginId, loginPassword, customEntitlements
                 };
             }
         } else {
             const newTutor = {
                 id: 'emp-' + Math.random().toString(36).substr(2, 9),
-                name, role, joiningDate, salary,
+                name, role, joiningDate, salary, loginId, loginPassword,
                 status: 'Active',
                 customEntitlements
             };
@@ -2690,6 +3287,19 @@ class TutorLeaveApp {
         form.reset();
         this.populateLoggerDropdowns();
 
+        const empSelect = document.getElementById('log-employee-id');
+        const exceptionGroup = document.getElementById('log-exception-group');
+        if (this.isTutor() && this.currentUser) {
+            if (empSelect) {
+                empSelect.value = this.currentUser.employeeId;
+                empSelect.disabled = true;
+            }
+            if (exceptionGroup) exceptionGroup.style.display = 'none';
+        } else {
+            if (empSelect) empSelect.disabled = false;
+            if (exceptionGroup) exceptionGroup.style.display = 'flex';
+        }
+
         const todayStr = this.formatDateIso(new Date());
 
         if (dateString) {
@@ -2910,13 +3520,15 @@ class TutorLeaveApp {
     handleSaveLeaveLog(e) {
         e.preventDefault();
 
-        const employeeId = document.getElementById('log-employee-id').value;
+        const employeeId = this.isTutor() && this.currentUser
+            ? this.currentUser.employeeId
+            : document.getElementById('log-employee-id').value;
         const leaveType = document.getElementById('log-leave-type').value;
         const startDate = document.getElementById('log-start-date').value;
         const endDate = document.getElementById('log-end-date').value;
         const reportingDate = document.getElementById('log-reporting-date').value;
         const remarks = document.getElementById('log-remarks').value.trim();
-        const isExceptionChecked = document.getElementById('log-is-exception') && document.getElementById('log-is-exception').checked;
+        const isExceptionChecked = !this.isTutor() && document.getElementById('log-is-exception') && document.getElementById('log-is-exception').checked;
 
         if (!employeeId || !leaveType || !startDate || !endDate || !reportingDate) {
             this.showPortalDialog('Form Incomplete', 'Please fill out all required fields (including Reporting Date).');
@@ -2995,7 +3607,7 @@ class TutorLeaveApp {
             const balances = this.getTutorBalances(emp);
             const pendingVal = balances[finalLeaveType] ? balances[finalLeaveType].pending : 0;
 
-            const saveRecord = () => {
+            const saveRecord = async () => {
                 const logId = 'leave-' + Math.random().toString(36).substr(2, 9);
                 const newLog = {
                     id: logId,
@@ -3005,17 +3617,22 @@ class TutorLeaveApp {
                     endDate,
                     reportingDate,
                     remarks: finalRemarks,
-                    isException: saveAsException,
+                    isException: this.isTutor() ? false : saveAsException,
                     loggedAt: new Date().toISOString()
                 };
 
                 this.state.leaves.push(newLog);
-                this.saveState();
+                if (this.isTutor()) {
+                    localStorage.setItem('tutor_leave_portal_state', JSON.stringify(this.state));
+                    await this.pushSingleLeaveToCloud(newLog);
+                } else {
+                    this.saveState();
+                }
                 
                 this.closeLogLeaveModal();
                 this.renderAll();
                 
-                this.showToast('Tutor leave logged successfully!');
+                this.showToast('Leave logged successfully!');
                 if (lateNoticeConverted) {
                     this.showToast('Notice: Leave auto-converted to LWP due to short notice.', 'warning');
                 }
@@ -3023,6 +3640,13 @@ class TutorLeaveApp {
 
             const checkOverdraftAndSave = () => {
                 if (!saveAsException && finalLeaveType !== 'LWP' && totalDays > pendingVal) {
+                    if (this.isTutor()) {
+                        this.showPortalDialog(
+                            'Insufficient Leave Balance',
+                            `You have ${pendingVal} day(s) of ${finalLeaveType} remaining, but this request requires ${totalDays} day(s). Please reduce the days or submit Leave Without Pay (LWP).`
+                        );
+                        return;
+                    }
                     this.showPortalDialog(
                         'Balance Overdraft Warning',
                         `Warning: This leave exceeds the remaining balance by ${totalDays - pendingVal} day(s). Do you want to approve this overdraft anyway?`,
@@ -3186,7 +3810,9 @@ class TutorLeaveApp {
             return startYear === this.state.activeYear;
         });
 
-        if (filterVal) {
+        if (this.isTutor() && this.currentUser) {
+            logs = logs.filter(l => l.employeeId === this.currentUser.employeeId);
+        } else if (filterVal) {
             logs = logs.filter(l => l.employeeId === filterVal);
         }
 
@@ -3203,7 +3829,8 @@ class TutorLeaveApp {
         logs.sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
 
         if (logs.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No leaves logged for this criteria.</td></tr>';
+            const cols = this.isTutor() ? 6 : 7;
+            tbody.innerHTML = `<tr><td colspan="${cols}" class="table-empty">No leaves logged for this criteria.</td></tr>`;
             return;
         }
 
@@ -3232,6 +3859,13 @@ class TutorLeaveApp {
             const reportingDateText = this.formatDisplayDate(l.reportingDate || fallbackReportDate);
 
             const exceptionBadge = l.isException ? ' <span class="badge" style="background-color:rgba(245, 158, 11, 0.15); color:var(--warning); font-size:10px; margin-left:4px;" title="Approved under policy exception"><i class="fa-solid fa-triangle-exclamation"></i> Exception</span>' : '';
+            const actionCell = this.isTutor() ? '' : `
+                <td class="text-right">
+                    <button class="btn btn-danger btn-icon-only btn-sm" title="Remove log" onclick="app.handleDeleteLeaveLog('${l.id}')">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </td>
+            `;
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>
@@ -3248,11 +3882,7 @@ class TutorLeaveApp {
                 <td><strong>${reportingDateText}</strong></td>
                 <td><span class="badge badge-secondary font-bold">${duration} Day${duration !== 1 ? 's' : ''}</span></td>
                 <td><small class="text-muted">${l.remarks || '—'}</small></td>
-                <td class="text-right">
-                    <button class="btn btn-danger btn-icon-only btn-sm" title="Remove log" onclick="app.handleDeleteLeaveLog('${l.id}')">
-                        <i class="fa-solid fa-trash-can"></i>
-                    </button>
-                </td>
+                ${actionCell}
             `;
             tbody.appendChild(tr);
         });
@@ -3894,7 +4524,7 @@ class TutorLeaveApp {
         let grandPayable = 0;
 
         if (activeTutors.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="table-empty">No active tutors registered in the portal.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="table-empty">No active tutors registered in the portal.</td></tr>';
             return;
         }
 
@@ -3919,6 +4549,11 @@ class TutorLeaveApp {
                 <td style="text-align: center; font-weight: 700; color: ${metrics.unpaidLwp > 0 ? 'var(--danger)' : 'var(--text-secondary)'};">${metrics.unpaidLwp}</td>
                 <td style="text-align: right; color: ${totalDeductions > 0 ? 'var(--danger)' : 'var(--text-secondary)'}; font-weight: 600;">₹ ${totalDeductions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td style="text-align: right; font-weight: 700; color: var(--success);">₹ ${netSalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td class="no-print" style="text-align: center;">
+                    <button type="button" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 11px;" onclick="app.openAdminTutorSalarySlip('${emp.id}')">
+                        <i class="fa-solid fa-file-invoice"></i> View Slip
+                    </button>
+                </td>
             `;
             tbody.appendChild(tr);
         });
@@ -3928,6 +4563,238 @@ class TutorLeaveApp {
         if (totalLwpCell) totalLwpCell.textContent = grandLwp;
         if (totalDeductionsCell) totalDeductionsCell.textContent = `₹ ${grandDeductions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         if (totalPayableCell) totalPayableCell.textContent = `₹ ${grandPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    renderTutorSalarySlip() {
+        const container = document.getElementById('payslip-render-container');
+        const monthSel = document.getElementById('payslip-month-select');
+        const emp = this.getSelfEmployee();
+        if (!container || !monthSel || !emp) return;
+
+        const month = parseInt(monthSel.value, 10);
+        const year = this.state.activeYear;
+        container.innerHTML = this.buildSalarySlipHTML(emp, year, month);
+        container.dataset.slipFilename = `Salary_Slip_${emp.name.replace(/[^a-z0-9]/gi, '_')}_${month + 1}_${year}.pdf`;
+    }
+
+    openAdminTutorSalarySlip(empId) {
+        const emp = (this.state.employees || []).find(e => e.id === empId);
+        const monthSel = document.getElementById('payroll-month-select');
+        const modal = document.getElementById('modal-salary-slip');
+        const content = document.getElementById('admin-payslip-modal-content');
+        if (!emp || !monthSel || !modal || !content) return;
+
+        const month = parseInt(monthSel.value, 10);
+        const year = this.state.activeYear;
+        content.innerHTML = this.buildSalarySlipHTML(emp, year, month);
+        content.dataset.slipFilename = `Salary_Slip_${emp.name.replace(/[^a-z0-9]/gi, '_')}_${month + 1}_${year}.pdf`;
+        modal.classList.add('open');
+    }
+
+    numberToIndianWords(num) {
+        const n = Math.round(Number(num) || 0);
+        if (n === 0) return 'Zero Rupees Only';
+        const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+            'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+        const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+        const twoDigits = (val) => {
+            if (val < 20) return ones[val];
+            return tens[Math.floor(val / 10)] + (val % 10 ? ' ' + ones[val % 10] : '');
+        };
+        const threeDigits = (val) => {
+            const h = Math.floor(val / 100);
+            const rem = val % 100;
+            return (h ? ones[h] + ' Hundred' + (rem ? ' ' : '') : '') + (rem ? twoDigits(rem) : '');
+        };
+
+        let result = '';
+        let rem = n;
+        if (rem >= 10000000) {
+            result += twoDigits(Math.floor(rem / 10000000)) + ' Crore ';
+            rem %= 10000000;
+        }
+        if (rem >= 100000) {
+            result += twoDigits(Math.floor(rem / 100000)) + ' Lakh ';
+            rem %= 100000;
+        }
+        if (rem >= 1000) {
+            result += twoDigits(Math.floor(rem / 1000)) + ' Thousand ';
+            rem %= 1000;
+        }
+        if (rem > 0) {
+            result += threeDigits(rem);
+        }
+        return `${result.trim()} Rupees Only`;
+    }
+
+    buildSalarySlipHTML(emp, year, month) {
+        const months = [
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+        ];
+        const monthName = months[month] || '';
+        const basicSalary = emp.salary !== undefined ? Number(emp.salary) : 40000;
+        const metrics = this.calculateTutorAttendanceMetrics(emp, year, month);
+        const deductionPerDay = metrics.totalDays > 0 ? basicSalary / metrics.totalDays : 0;
+        const totalDeductions = deductionPerDay * metrics.unpaidLwp;
+        const netSalary = Math.max(0, basicSalary - totalDeductions);
+        const paidDays = Math.max(0, metrics.totalDays - metrics.unpaidLwp);
+
+        // Count monthly leave breakdown by type
+        const detailedLeaves = this.getTutorDetailedLeaves(emp, year);
+        const monthTypeCounts = {};
+        for (const [dateStr, info] of detailedLeaves.entries()) {
+            const d = this.parseLocalDate(dateStr);
+            if (d.getFullYear() === year && d.getMonth() === month) {
+                monthTypeCounts[info.type] = (monthTypeCounts[info.type] || 0) + 1;
+            }
+        }
+        const leaveSummaryBadges = Object.keys(monthTypeCounts).length > 0
+            ? Object.entries(monthTypeCounts).map(([t, c]) => `<span style="display:inline-block; padding:2px 8px; border-radius:4px; background:#eef2ff; color:#4338ca; font-size:11px; font-weight:700; margin-right:6px;">${t}: ${c} day(s)</span>`).join('')
+            : '<span style="color:#64748b; font-size:12px;">No leaves taken in this month</span>';
+
+        const logoSrc = (typeof INSTITUTE_LOGO_DATA !== 'undefined' && INSTITUTE_LOGO_DATA) ? INSTITUTE_LOGO_DATA : 'logo.png';
+        const fmtAmt = (v) => `₹ ${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const genDate = new Date().toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+
+        return `
+            <div style="font-family: 'Inter', Arial, sans-serif; color: #0f172a; line-height: 1.5;">
+                <!-- Institute Letterhead -->
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #4f46e5; padding-bottom: 14px; margin-bottom: 18px; gap: 12px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 14px;">
+                        <img src="${logoSrc}" alt="J & D Logo" style="width: 56px; height: 56px; object-fit: contain;">
+                        <div>
+                            <h2 style="font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 800; color: #1e1b4b; margin: 0; text-transform: uppercase;">J &amp; D Institute of Nursing</h2>
+                            <p style="margin: 2px 0 0 0; font-size: 11px; color: #475569;">Bansari Road, Dabhodiya, Pipodara, Ta. Mangrol, Di. Surat, 394110, Gujarat</p>
+                            <p style="margin: 1px 0 0 0; font-size: 11px; color: #64748b;">Affiliated to Veer Narmad South Gujarat University (VNSGU)</p>
+                        </div>
+                    </div>
+                    <div style="text-align: right; background: #eef2ff; border: 1px solid #c7d2fe; padding: 8px 14px; border-radius: 8px;">
+                        <div style="font-size: 11px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 0.6px;">Official Salary Slip</div>
+                        <div style="font-size: 15px; font-weight: 800; color: #1e1b4b;">${monthName} ${year}</div>
+                    </div>
+                </div>
+
+                <!-- Employee Details Grid -->
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 12.5px;">
+                    <tbody>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600; width: 22%;">Employee Name</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-weight: 700; width: 28%;">${emp.name}</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600; width: 22%;">Designation</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; width: 28%;">${emp.role || 'Faculty / Tutor'}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Login / Staff ID</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-family: monospace;">${emp.loginId || emp.id}</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Date of Joining</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1;">${this.formatDisplayDate(emp.joiningDate)}</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Total Days in Month</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1;">${metrics.totalDays} Days</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Paid / Unpaid (LWP)</td>
+                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1;"><strong>${paidDays} Paid</strong> &nbsp;|&nbsp; <span style="color: ${metrics.unpaidLwp > 0 ? '#dc2626' : '#475569'}; font-weight: 700;">${metrics.unpaidLwp} LWP</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Earnings & Deductions Table -->
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px;">
+                    <thead>
+                        <tr style="background: #f1f5f9;">
+                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: left; font-weight: 700; color: #0f172a;">Earnings</th>
+                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: #0f172a;">Amount (₹)</th>
+                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: left; font-weight: 700; color: #0f172a;">Deductions</th>
+                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: #0f172a;">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Basic Monthly Salary</td>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 600;">${fmtAmt(basicSalary)}</td>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Leave Without Pay (LWP: ${metrics.unpaidLwp} day${metrics.unpaidLwp !== 1 ? 's' : ''})</td>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 600; color: ${totalDeductions > 0 ? '#dc2626' : '#475569'};">${fmtAmt(totalDeductions)}</td>
+                        </tr>
+                        <tr style="background: #f8fafc; font-weight: 700;">
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Gross Earnings</td>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right;">${fmtAmt(basicSalary)}</td>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Total Deductions</td>
+                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; color: ${totalDeductions > 0 ? '#dc2626' : '#0f172a'};">${fmtAmt(totalDeductions)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Net Payable Summary Box -->
+                <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <div style="font-size: 11px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">Net Salary Payable</div>
+                        <div style="font-size: 12px; color: #15803d; margin-top: 2px;"><strong>In Words:</strong> ${this.numberToIndianWords(netSalary)}</div>
+                    </div>
+                    <div style="font-size: 22px; font-weight: 800; color: #15803d;">${fmtAmt(netSalary)}</div>
+                </div>
+
+                <!-- Leave Utilization Breakdown for Month -->
+                <div style="padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; margin-bottom: 28px; font-size: 12px;">
+                    <strong style="color: #334155; margin-right: 8px;">Leave Breakdown (${monthName}):</strong>
+                    ${leaveSummaryBadges}
+                </div>
+
+                <!-- Formal Signatures Footer with Accountant Signature -->
+                <div style="display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px dashed #cbd5e1; padding-top: 22px; margin-top: 10px; gap: 16px;">
+                    <div style="text-align: center; min-width: 150px;">
+                        <div style="height: 44px;"></div>
+                        <div style="border-top: 1px solid #64748b; padding-top: 5px; font-size: 12px; font-weight: 700; color: #1e293b;">Employee Signature</div>
+                        <div style="font-size: 10.5px; color: #64748b;">${emp.name}</div>
+                    </div>
+
+                    <div style="text-align: center; min-width: 180px;">
+                        <div style="height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 2px;">
+                            <svg width="130" height="36" viewBox="0 0 130 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Accountant Signature">
+                                <path d="M12 28 C20 8, 28 8, 26 26 C25 18, 36 16, 42 22 C47 26, 52 14, 58 21 C63 26, 70 15, 78 20 C84 24, 92 12, 98 21 C104 26, 114 17, 122 20" stroke="#1e3a8a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M18 31 C48 29, 85 28, 118 29" stroke="#1e3a8a" stroke-width="1.2" stroke-linecap="round"/>
+                            </svg>
+                        </div>
+                        <div style="border-top: 1px solid #64748b; padding-top: 5px; font-size: 12px; font-weight: 700; color: #1e293b;">Accountant Signature</div>
+                        <div style="font-size: 10.5px; color: #4338ca; font-weight: 600;">Accounts Department &bull; J &amp; D Institute</div>
+                    </div>
+
+                    <div style="text-align: center; min-width: 150px;">
+                        <div style="height: 44px;"></div>
+                        <div style="border-top: 1px solid #64748b; padding-top: 5px; font-size: 12px; font-weight: 700; color: #1e293b;">Principal / Director</div>
+                        <div style="font-size: 10.5px; color: #64748b;">Authorized Signatory</div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
+                    Generated via J &amp; D Institute of Nursing Portal on ${genDate} &bull; System Verified Payroll Slip
+                </div>
+            </div>
+        `;
+    }
+
+    downloadSalarySlipPdf(containerId) {
+        const el = document.getElementById(containerId);
+        if (!el) return;
+        const filename = el.dataset.slipFilename || 'Salary_Slip.pdf';
+        if (typeof html2pdf === 'undefined') {
+            window.print();
+            return;
+        }
+        this.showToast('Generating Salary Slip PDF...', 'info');
+        const opt = {
+            margin: 10,
+            filename: filename,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2, useCORS: true, logging: false },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        html2pdf().set(opt).from(el).save().then(() => {
+            this.showToast('Salary Slip PDF downloaded!');
+        }).catch(() => {
+            this.showToast('Failed to generate PDF. Try Print instead.', 'error');
+        });
     }
 
     /* =========================================================================

@@ -5,7 +5,8 @@ const fs = require('fs');
 const isPostgres = Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'));
 
 let db = null;
-let run, get, all, exec, initSchema, getFullState, saveFullState;
+let pgPool = null;
+let run, get, all, exec, initSchema, getFullState, saveFullState, addSingleLeave, getAdminCredentials, updateAdminCredentials, updateEmployeePassword;
 
 // Initial Demo Seed Data
 const DEFAULT_SEED_DATA = {
@@ -56,6 +57,8 @@ const DEFAULT_SEED_DATA = {
             status: "Active",
             joiningDate: "2024-01-10",
             salary: 60000,
+            loginId: "vance",
+            loginPassword: "tutor123",
             customEntitlements: null
         },
         {
@@ -67,6 +70,8 @@ const DEFAULT_SEED_DATA = {
             status: "Active",
             joiningDate: "2024-09-15",
             salary: 50000,
+            loginId: "jenkins",
+            loginPassword: "tutor123",
             customEntitlements: {
                 CL: 10,
                 SL: 12,
@@ -82,6 +87,8 @@ const DEFAULT_SEED_DATA = {
             status: "Active",
             joiningDate: "2025-02-20",
             salary: 45000,
+            loginId: "brody",
+            loginPassword: "tutor123",
             customEntitlements: null
         }
     ],
@@ -127,6 +134,27 @@ const DEFAULT_SEED_DATA = {
     weekendWorkingDays: []
 };
 
+function generateDefaultLoginId(name, usedIds) {
+    const cleaned = String(name || 'tutor')
+        .toLowerCase()
+        .replace(/^(dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?)\s+/i, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    let base = cleaned.length > 0 ? cleaned[0] : 'tutor';
+    if (base.length < 3 && cleaned.length > 1) {
+        base = cleaned.join('');
+    }
+    let candidate = base;
+    let counter = 2;
+    while (usedIds.has(candidate.toLowerCase())) {
+        candidate = `${base}${counter++}`;
+    }
+    usedIds.add(candidate.toLowerCase());
+    return candidate;
+}
+
 if (isPostgres) {
     const { Pool } = require('pg');
     let cleanConnectionString = process.env.DATABASE_URL
@@ -136,7 +164,7 @@ if (isPostgres) {
         .replace(/\?$/g, '');
 
     console.log('🔗 Connecting to Neon PostgreSQL database...');
-    const pool = new Pool({
+    pgPool = new Pool({
         connectionString: cleanConnectionString,
         ssl: { rejectUnauthorized: false },
         max: 10,
@@ -144,7 +172,7 @@ if (isPostgres) {
         connectionTimeoutMillis: 10000,
     });
 
-    pool.on('error', (err) => {
+    pgPool.on('error', (err) => {
         console.error('Unexpected error on idle PostgreSQL client:', err.message);
     });
 
@@ -155,26 +183,27 @@ if (isPostgres) {
         return converted;
     };
 
-    run = async (sql, params = []) => {
+    run = async (sql, params = [], client = null) => {
         const pgSql = toPgSql(sql);
-        const res = await pool.query(pgSql, params);
+        const target = client || pgPool;
+        const res = await target.query(pgSql, params);
         return { changes: res.rowCount };
     };
 
     get = async (sql, params = []) => {
         const pgSql = toPgSql(sql);
-        const res = await pool.query(pgSql, params);
+        const res = await pgPool.query(pgSql, params);
         return res.rows[0] || null;
     };
 
     all = async (sql, params = []) => {
         const pgSql = toPgSql(sql);
-        const res = await pool.query(pgSql, params);
+        const res = await pgPool.query(pgSql, params);
         return res.rows;
     };
 
     exec = async (sql) => {
-        await pool.query(sql);
+        await pgPool.query(sql);
     };
 
     initSchema = async () => {
@@ -205,8 +234,13 @@ if (isPostgres) {
                 status VARCHAR(50) DEFAULT 'Active',
                 joining_date VARCHAR(20),
                 salary NUMERIC(12, 2) DEFAULT 0,
-                custom_entitlements TEXT
+                custom_entitlements TEXT,
+                login_id VARCHAR(100),
+                login_password VARCHAR(255)
             );
+
+            ALTER TABLE employees ADD COLUMN IF NOT EXISTS login_id VARCHAR(100);
+            ALTER TABLE employees ADD COLUMN IF NOT EXISTS login_password VARCHAR(255);
 
             CREATE TABLE IF NOT EXISTS leaves (
                 id VARCHAR(100) PRIMARY KEY,
@@ -217,6 +251,9 @@ if (isPostgres) {
                 remarks TEXT,
                 logged_at VARCHAR(50)
             );
+
+            ALTER TABLE leaves ADD COLUMN IF NOT EXISTS reporting_date VARCHAR(20);
+            ALTER TABLE leaves ADD COLUMN IF NOT EXISTS is_exception BOOLEAN DEFAULT FALSE;
 
             CREATE TABLE IF NOT EXISTS unexpected_holidays (
                 date VARCHAR(20) PRIMARY KEY,
@@ -230,9 +267,10 @@ if (isPostgres) {
         `;
         await exec(schema);
         await seedIfEmpty();
+        await ensureAuthBackfill();
     };
 
-    db = pool;
+    db = pgPool;
 } else {
     // SQLite Fallback (Local Offline Mode)
     const sqlite3 = require('sqlite3').verbose();
@@ -309,7 +347,9 @@ if (isPostgres) {
                 status TEXT DEFAULT 'Active',
                 joining_date TEXT,
                 salary REAL DEFAULT 0,
-                custom_entitlements TEXT
+                custom_entitlements TEXT,
+                login_id TEXT,
+                login_password TEXT
             );
 
             CREATE TABLE IF NOT EXISTS leaves (
@@ -319,7 +359,9 @@ if (isPostgres) {
                 start_date TEXT NOT NULL,
                 end_date TEXT NOT NULL,
                 remarks TEXT,
-                logged_at TEXT
+                logged_at TEXT,
+                reporting_date TEXT,
+                is_exception INTEGER DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS unexpected_holidays (
@@ -333,7 +375,20 @@ if (isPostgres) {
             );
         `;
         await exec(schema);
+
+        // Migrate existing SQLite columns if upgrading
+        const empCols = await all('PRAGMA table_info(employees)');
+        const empColNames = new Set(empCols.map(c => c.name));
+        if (!empColNames.has('login_id')) await run('ALTER TABLE employees ADD COLUMN login_id TEXT');
+        if (!empColNames.has('login_password')) await run('ALTER TABLE employees ADD COLUMN login_password TEXT');
+
+        const leaveCols = await all('PRAGMA table_info(leaves)');
+        const leaveColNames = new Set(leaveCols.map(c => c.name));
+        if (!leaveColNames.has('reporting_date')) await run('ALTER TABLE leaves ADD COLUMN reporting_date TEXT');
+        if (!leaveColNames.has('is_exception')) await run('ALTER TABLE leaves ADD COLUMN is_exception INTEGER DEFAULT 0');
+
         await seedIfEmpty();
+        await ensureAuthBackfill();
     };
 
     db = sdb;
@@ -349,9 +404,95 @@ async function seedIfEmpty() {
     }
 }
 
+// Ensure admin credentials & tutor login IDs/passwords exist on existing databases
+async function ensureAuthBackfill() {
+    const defaultAdminUser = process.env.ADMIN_USER || 'admin';
+    const defaultAdminPass = process.env.ADMIN_PASSWORD || 'admin123';
+
+    const existingUser = await get('SELECT value FROM settings WHERE key = ?', ['adminUser']);
+    if (!existingUser) {
+        await run(
+            isPostgres
+                ? 'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING'
+                : 'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)',
+            ['adminUser', JSON.stringify(defaultAdminUser)]
+        );
+    }
+    const existingPass = await get('SELECT value FROM settings WHERE key = ?', ['adminPassword']);
+    if (!existingPass) {
+        await run(
+            isPostgres
+                ? 'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING'
+                : 'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)',
+            ['adminPassword', JSON.stringify(defaultAdminPass)]
+        );
+    }
+
+    const empRows = await all('SELECT id, name, login_id, login_password FROM employees');
+    const usedIds = new Set(
+        empRows.map(e => (e.login_id || '').trim().toLowerCase()).filter(Boolean)
+    );
+    usedIds.add(defaultAdminUser.toLowerCase());
+
+    for (const emp of empRows) {
+        let needsUpdate = false;
+        let loginId = emp.login_id ? emp.login_id.trim() : '';
+        let loginPassword = emp.login_password ? emp.login_password : '';
+
+        if (!loginId) {
+            loginId = generateDefaultLoginId(emp.name, usedIds);
+            needsUpdate = true;
+        }
+        if (!loginPassword) {
+            loginPassword = 'tutor123';
+            needsUpdate = true;
+        }
+
+        if (needsUpdate) {
+            await run('UPDATE employees SET login_id = ?, login_password = ? WHERE id = ?', [loginId, loginPassword, emp.id]);
+        }
+    }
+}
+
+getAdminCredentials = async () => {
+    const uRow = await get('SELECT value FROM settings WHERE key = ?', ['adminUser']);
+    const pRow = await get('SELECT value FROM settings WHERE key = ?', ['adminPassword']);
+    let username = process.env.ADMIN_USER || 'admin';
+    let password = process.env.ADMIN_PASSWORD || 'admin123';
+    if (uRow && uRow.value) {
+        try { username = JSON.parse(uRow.value); } catch { username = uRow.value; }
+    }
+    if (pRow && pRow.value) {
+        try { password = JSON.parse(pRow.value); } catch { password = pRow.value; }
+    }
+    return { username: String(username || 'admin'), password: String(password || 'admin123') };
+};
+
+updateAdminCredentials = async (newUsername, newPassword) => {
+    if (newUsername) {
+        await run(
+            isPostgres
+                ? 'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2'
+                : 'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+            ['adminUser', JSON.stringify(newUsername.trim())]
+        );
+    }
+    if (newPassword) {
+        await run(
+            isPostgres
+                ? 'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2'
+                : 'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+            ['adminPassword', JSON.stringify(newPassword.trim())]
+        );
+    }
+};
+
+updateEmployeePassword = async (employeeId, newPassword) => {
+    await run('UPDATE employees SET login_password = ? WHERE id = ?', [String(newPassword).trim(), employeeId]);
+};
+
 // Reconstruct complete state object from relational tables
 getFullState = async () => {
-    // 1. Settings
     const settingRows = await all('SELECT key, value FROM settings');
     const settingsMap = {};
     settingRows.forEach(r => {
@@ -362,7 +503,6 @@ getFullState = async () => {
         }
     });
 
-    // 2. Leave Types
     const leaveTypeRows = await all('SELECT code, name, default_days FROM leave_types ORDER BY code');
     const leaveTypes = leaveTypeRows.map(r => ({
         code: r.code,
@@ -370,18 +510,21 @@ getFullState = async () => {
         defaultDays: parseInt(r.default_days || 0, 10)
     }));
 
-    // 3. Holidays
     const holidayRows = await all('SELECT date, name FROM holidays ORDER BY date ASC');
     const holidays = holidayRows.map(r => ({ date: r.date, name: r.name }));
 
-    // 4. Employees
-    const empRows = await all('SELECT id, name, email, role, department, status, joining_date, salary, custom_entitlements FROM employees ORDER BY name ASC');
+    const empRows = await all('SELECT id, name, email, role, department, status, joining_date, salary, custom_entitlements, login_id, login_password FROM employees ORDER BY name ASC');
+    const usedIds = new Set(['admin']);
+    empRows.forEach(r => {
+        if (r.login_id) usedIds.add(r.login_id.trim().toLowerCase());
+    });
+
     const employees = empRows.map(r => {
         let customEntitlements = null;
         if (r.custom_entitlements) {
             try {
-                customEntitlements = typeof r.custom_entitlements === 'string' 
-                    ? JSON.parse(r.custom_entitlements) 
+                customEntitlements = typeof r.custom_entitlements === 'string'
+                    ? JSON.parse(r.custom_entitlements)
                     : r.custom_entitlements;
             } catch {
                 customEntitlements = null;
@@ -396,12 +539,13 @@ getFullState = async () => {
             status: r.status,
             joiningDate: r.joining_date,
             salary: parseFloat(r.salary) || 0,
+            loginId: r.login_id || generateDefaultLoginId(r.name, usedIds),
+            loginPassword: r.login_password || 'tutor123',
             customEntitlements
         };
     });
 
-    // 5. Leaves
-    const leaveRows = await all('SELECT id, employee_id, leave_type, start_date, end_date, remarks, logged_at FROM leaves ORDER BY start_date DESC');
+    const leaveRows = await all('SELECT id, employee_id, leave_type, start_date, end_date, remarks, logged_at, reporting_date, is_exception FROM leaves ORDER BY start_date DESC');
     const leaves = leaveRows.map(r => ({
         id: r.id,
         employeeId: r.employee_id,
@@ -409,14 +553,14 @@ getFullState = async () => {
         startDate: r.start_date,
         endDate: r.end_date,
         remarks: r.remarks,
-        loggedAt: r.logged_at
+        loggedAt: r.logged_at,
+        reportingDate: r.reporting_date || undefined,
+        isException: Boolean(r.is_exception)
     }));
 
-    // 6. Unexpected Holidays
     const unexpectedRows = await all('SELECT date, name FROM unexpected_holidays ORDER BY date ASC');
     const unexpectedHolidays = unexpectedRows.map(r => ({ date: r.date, name: r.name }));
 
-    // 7. Weekend Working Days
     const weekendRows = await all('SELECT date, name FROM weekend_working_days ORDER BY date ASC');
     const weekendWorkingDays = weekendRows.map(r => ({ date: r.date, name: r.name }));
 
@@ -433,90 +577,153 @@ getFullState = async () => {
     };
 };
 
+// Save a single leave entry atomically (used by Tutor self-service leave submission)
+addSingleLeave = async (lv) => {
+    await run(
+        'INSERT INTO leaves (id, employee_id, leave_type, start_date, end_date, remarks, logged_at, reporting_date, is_exception) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+            lv.id,
+            lv.employeeId,
+            lv.leaveType,
+            lv.startDate,
+            lv.endDate,
+            lv.remarks || '',
+            lv.loggedAt || new Date().toISOString(),
+            lv.reportingDate || lv.startDate,
+            isPostgres ? Boolean(lv.isException) : (lv.isException ? 1 : 0)
+        ]
+    );
+};
+
 // Transactionally save complete state object into relational tables
 saveFullState = async (state) => {
     if (!state) return;
 
-    // 1. Settings
-    const settingsToSave = [
-        ['activeYear', JSON.stringify(state.activeYear || 2026)],
-        ['sandwichRuleEnabled', JSON.stringify(state.sandwichRuleEnabled !== false)],
-        ['defaultEntitlements', JSON.stringify(state.defaultEntitlements || DEFAULT_SEED_DATA.defaultEntitlements)]
-    ];
-    for (const [key, val] of settingsToSave) {
-        await run(
-            isPostgres 
-                ? 'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2'
-                : 'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
-            [key, val]
-        );
+    let pgClient = null;
+    if (isPostgres) {
+        pgClient = await pgPool.connect();
+        await pgClient.query('BEGIN');
+    } else {
+        await run('BEGIN TRANSACTION');
     }
 
-    // 2. Leave Types
-    if (Array.isArray(state.leaveTypes)) {
-        await run('DELETE FROM leave_types');
-        for (const lt of state.leaveTypes) {
-            await run(
-                'INSERT INTO leave_types (code, name, default_days) VALUES (?, ?, ?)',
-                [lt.code, lt.name, lt.defaultDays || 0]
-            );
-        }
-    }
+    const txRun = async (sql, params = []) => {
+        return isPostgres ? run(sql, params, pgClient) : run(sql, params);
+    };
 
-    // 3. Holidays
-    if (Array.isArray(state.holidays)) {
-        await run('DELETE FROM holidays');
-        for (const h of state.holidays) {
-            await run(
-                'INSERT INTO holidays (date, name) VALUES (?, ?)',
-                [h.date, h.name]
+    try {
+        // 1. Settings
+        const settingsToSave = [
+            ['activeYear', JSON.stringify(state.activeYear || 2026)],
+            ['sandwichRuleEnabled', JSON.stringify(state.sandwichRuleEnabled !== false)],
+            ['defaultEntitlements', JSON.stringify(state.defaultEntitlements || DEFAULT_SEED_DATA.defaultEntitlements)]
+        ];
+        for (const [key, val] of settingsToSave) {
+            await txRun(
+                isPostgres
+                    ? 'INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2'
+                    : 'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)',
+                [key, val]
             );
         }
-    }
 
-    // 4. Employees
-    if (Array.isArray(state.employees)) {
-        await run('DELETE FROM employees');
-        for (const emp of state.employees) {
-            const customEntStr = emp.customEntitlements ? JSON.stringify(emp.customEntitlements) : null;
-            await run(
-                'INSERT INTO employees (id, name, email, role, department, status, joining_date, salary, custom_entitlements) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [emp.id, emp.name, emp.email, emp.role, emp.department, emp.status || 'Active', emp.joiningDate, emp.salary || 0, customEntStr]
-            );
+        // 2. Leave Types
+        if (Array.isArray(state.leaveTypes)) {
+            await txRun('DELETE FROM leave_types');
+            for (const lt of state.leaveTypes) {
+                await txRun(
+                    'INSERT INTO leave_types (code, name, default_days) VALUES (?, ?, ?)',
+                    [lt.code, lt.name, lt.defaultDays || 0]
+                );
+            }
         }
-    }
 
-    // 5. Leaves
-    if (Array.isArray(state.leaves)) {
-        await run('DELETE FROM leaves');
-        for (const lv of state.leaves) {
-            await run(
-                'INSERT INTO leaves (id, employee_id, leave_type, start_date, end_date, remarks, logged_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [lv.id, lv.employeeId, lv.leaveType, lv.startDate, lv.endDate, lv.remarks || '', lv.loggedAt || new Date().toISOString()]
-            );
+        // 3. Holidays
+        if (Array.isArray(state.holidays)) {
+            await txRun('DELETE FROM holidays');
+            for (const h of state.holidays) {
+                await txRun(
+                    'INSERT INTO holidays (date, name) VALUES (?, ?)',
+                    [h.date, h.name]
+                );
+            }
         }
-    }
 
-    // 6. Unexpected Holidays
-    if (Array.isArray(state.unexpectedHolidays)) {
-        await run('DELETE FROM unexpected_holidays');
-        for (const uh of state.unexpectedHolidays) {
-            await run(
-                'INSERT INTO unexpected_holidays (date, name) VALUES (?, ?)',
-                [uh.date, uh.name]
-            );
+        // 4. Employees
+        if (Array.isArray(state.employees)) {
+            await txRun('DELETE FROM employees');
+            const usedIds = new Set(['admin']);
+            state.employees.forEach(e => {
+                if (e.loginId) usedIds.add(e.loginId.trim().toLowerCase());
+            });
+            for (const emp of state.employees) {
+                const customEntStr = emp.customEntitlements ? JSON.stringify(emp.customEntitlements) : null;
+                const loginId = (emp.loginId || '').trim() || generateDefaultLoginId(emp.name, usedIds);
+                const loginPassword = emp.loginPassword || 'tutor123';
+                await txRun(
+                    'INSERT INTO employees (id, name, email, role, department, status, joining_date, salary, custom_entitlements, login_id, login_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [emp.id, emp.name, emp.email || '', emp.role || '', emp.department || '', emp.status || 'Active', emp.joiningDate || '', emp.salary || 0, customEntStr, loginId, loginPassword]
+                );
+            }
         }
-    }
 
-    // 7. Weekend Working Days
-    if (Array.isArray(state.weekendWorkingDays)) {
-        await run('DELETE FROM weekend_working_days');
-        for (const ww of state.weekendWorkingDays) {
-            await run(
-                'INSERT INTO weekend_working_days (date, name) VALUES (?, ?)',
-                [ww.date, ww.name]
-            );
+        // 5. Leaves
+        if (Array.isArray(state.leaves)) {
+            await txRun('DELETE FROM leaves');
+            for (const lv of state.leaves) {
+                await txRun(
+                    'INSERT INTO leaves (id, employee_id, leave_type, start_date, end_date, remarks, logged_at, reporting_date, is_exception) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [
+                        lv.id,
+                        lv.employeeId,
+                        lv.leaveType,
+                        lv.startDate,
+                        lv.endDate,
+                        lv.remarks || '',
+                        lv.loggedAt || new Date().toISOString(),
+                        lv.reportingDate || lv.startDate,
+                        isPostgres ? Boolean(lv.isException) : (lv.isException ? 1 : 0)
+                    ]
+                );
+            }
         }
+
+        // 6. Unexpected Holidays
+        if (Array.isArray(state.unexpectedHolidays)) {
+            await txRun('DELETE FROM unexpected_holidays');
+            for (const uh of state.unexpectedHolidays) {
+                await txRun(
+                    'INSERT INTO unexpected_holidays (date, name) VALUES (?, ?)',
+                    [uh.date, uh.name]
+                );
+            }
+        }
+
+        // 7. Weekend Working Days
+        if (Array.isArray(state.weekendWorkingDays)) {
+            await txRun('DELETE FROM weekend_working_days');
+            for (const ww of state.weekendWorkingDays) {
+                await txRun(
+                    'INSERT INTO weekend_working_days (date, name) VALUES (?, ?)',
+                    [ww.date, ww.name]
+                );
+            }
+        }
+
+        if (isPostgres) {
+            await pgClient.query('COMMIT');
+        } else {
+            await run('COMMIT');
+        }
+    } catch (err) {
+        if (isPostgres) {
+            await pgClient.query('ROLLBACK').catch(() => {});
+        } else {
+            await run('ROLLBACK').catch(() => {});
+        }
+        throw err;
+    } finally {
+        if (pgClient) pgClient.release();
     }
 };
 
@@ -530,5 +737,9 @@ module.exports = {
     initSchema,
     getFullState,
     saveFullState,
+    addSingleLeave,
+    getAdminCredentials,
+    updateAdminCredentials,
+    updateEmployeePassword,
     DEFAULT_SEED_DATA
 };
