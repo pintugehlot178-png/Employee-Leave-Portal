@@ -236,11 +236,13 @@ if (isPostgres) {
                 salary NUMERIC(12, 2) DEFAULT 0,
                 custom_entitlements TEXT,
                 login_id VARCHAR(100),
-                login_password VARCHAR(255)
+                login_password VARCHAR(255),
+                payroll_details TEXT
             );
 
             ALTER TABLE employees ADD COLUMN IF NOT EXISTS login_id VARCHAR(100);
             ALTER TABLE employees ADD COLUMN IF NOT EXISTS login_password VARCHAR(255);
+            ALTER TABLE employees ADD COLUMN IF NOT EXISTS payroll_details TEXT;
 
             CREATE TABLE IF NOT EXISTS leaves (
                 id VARCHAR(100) PRIMARY KEY,
@@ -349,7 +351,8 @@ if (isPostgres) {
                 salary REAL DEFAULT 0,
                 custom_entitlements TEXT,
                 login_id TEXT,
-                login_password TEXT
+                login_password TEXT,
+                payroll_details TEXT
             );
 
             CREATE TABLE IF NOT EXISTS leaves (
@@ -381,6 +384,7 @@ if (isPostgres) {
         const empColNames = new Set(empCols.map(c => c.name));
         if (!empColNames.has('login_id')) await run('ALTER TABLE employees ADD COLUMN login_id TEXT');
         if (!empColNames.has('login_password')) await run('ALTER TABLE employees ADD COLUMN login_password TEXT');
+        if (!empColNames.has('payroll_details')) await run('ALTER TABLE employees ADD COLUMN payroll_details TEXT');
 
         const leaveCols = await all('PRAGMA table_info(leaves)');
         const leaveColNames = new Set(leaveCols.map(c => c.name));
@@ -513,7 +517,7 @@ getFullState = async () => {
     const holidayRows = await all('SELECT date, name FROM holidays ORDER BY date ASC');
     const holidays = holidayRows.map(r => ({ date: r.date, name: r.name }));
 
-    const empRows = await all('SELECT id, name, email, role, department, status, joining_date, salary, custom_entitlements, login_id, login_password FROM employees ORDER BY name ASC');
+    const empRows = await all('SELECT id, name, email, role, department, status, joining_date, salary, custom_entitlements, login_id, login_password, payroll_details FROM employees ORDER BY name ASC');
     const usedIds = new Set(['admin']);
     empRows.forEach(r => {
         if (r.login_id) usedIds.add(r.login_id.trim().toLowerCase());
@@ -530,6 +534,16 @@ getFullState = async () => {
                 customEntitlements = null;
             }
         }
+        let payrollDetails = null;
+        if (r.payroll_details) {
+            try {
+                payrollDetails = typeof r.payroll_details === 'string'
+                    ? JSON.parse(r.payroll_details)
+                    : r.payroll_details;
+            } catch {
+                payrollDetails = null;
+            }
+        }
         return {
             id: r.id,
             name: r.name,
@@ -541,7 +555,8 @@ getFullState = async () => {
             salary: parseFloat(r.salary) || 0,
             loginId: r.login_id || generateDefaultLoginId(r.name, usedIds),
             loginPassword: r.login_password || 'tutor123',
-            customEntitlements
+            customEntitlements,
+            payrollDetails
         };
     });
 
@@ -658,11 +673,12 @@ saveFullState = async (state) => {
             });
             for (const emp of state.employees) {
                 const customEntStr = emp.customEntitlements ? JSON.stringify(emp.customEntitlements) : null;
+                const payrollDetStr = emp.payrollDetails ? JSON.stringify(emp.payrollDetails) : null;
                 const loginId = (emp.loginId || '').trim() || generateDefaultLoginId(emp.name, usedIds);
                 const loginPassword = emp.loginPassword || 'tutor123';
                 await txRun(
-                    'INSERT INTO employees (id, name, email, role, department, status, joining_date, salary, custom_entitlements, login_id, login_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    [emp.id, emp.name, emp.email || '', emp.role || '', emp.department || '', emp.status || 'Active', emp.joiningDate || '', emp.salary || 0, customEntStr, loginId, loginPassword]
+                    'INSERT INTO employees (id, name, email, role, department, status, joining_date, salary, custom_entitlements, login_id, login_password, payroll_details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [emp.id, emp.name, emp.email || '', emp.role || '', emp.department || '', emp.status || 'Active', emp.joiningDate || '', emp.salary || 0, customEntStr, loginId, loginPassword, payrollDetStr]
                 );
             }
         }

@@ -1445,6 +1445,98 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Payslip & Bank Details accordion -->
+                        <div class="accordion-section" style="margin-top: 10px;">
+                            <button type="button" class="accordion-trigger" id="accordion-tutor-payroll">
+                                <span><i class="fa-solid fa-file-invoice-dollar"></i> Payslip &amp; Bank Details (Optional)</span>
+                                <i class="fa-solid fa-chevron-down arrow"></i>
+                            </button>
+                            <div class="accordion-content" id="tutor-payroll-details-panel">
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-emp-code">Employee Code</label>
+                                        <input type="text" id="tutor-emp-code" class="form-control" placeholder="e.g. 62">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-grade">Grade</label>
+                                        <input type="text" id="tutor-grade" class="form-control" placeholder="e.g. Grade" value="Grade">
+                                    </div>
+                                </div>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-bank-name">Bank Name</label>
+                                        <input type="text" id="tutor-bank-name" class="form-control" placeholder="e.g. CANARA BANK">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-bank-acc">Bank Acc. No.</label>
+                                        <input type="text" id="tutor-bank-acc" class="form-control" placeholder="e.g. 1150101063741">
+                                    </div>
+                                </div>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-pan-no">PAN No.</label>
+                                        <input type="text" id="tutor-pan-no" class="form-control" placeholder="Optional">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-pf-no">PF No.</label>
+                                        <input type="text" id="tutor-pf-no" class="form-control" placeholder="Optional">
+                                    </div>
+                                </div>
+                                <p class="text-sm text-muted mb-2" style="font-weight: 700; margin-top: 6px;">Allowances (Additions)</p>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-pay-cla">CLA (₹)</label>
+                                        <input type="number" id="tutor-pay-cla" class="form-control" min="0" value="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-pay-hra">House Rent Allowance (₹)</label>
+                                        <input type="number" id="tutor-pay-hra" class="form-control" min="0" value="0">
+                                    </div>
+                                </div>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-pay-medical">Medical (₹)</label>
+                                        <input type="number" id="tutor-pay-medical" class="form-control" min="0" value="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-pay-conveyance">Conveyance (₹)</label>
+                                        <input type="number" id="tutor-pay-conveyance" class="form-control" min="0" value="0">
+                                    </div>
+                                </div>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-pay-other">Other Allowance (₹)</label>
+                                        <input type="number" id="tutor-pay-other" class="form-control" min="0" value="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-pay-earning1">Earning1 (₹)</label>
+                                        <input type="number" id="tutor-pay-earning1" class="form-control" min="0" value="0">
+                                    </div>
+                                </div>
+                                <p class="text-sm text-muted mb-2" style="font-weight: 700; margin-top: 6px;">Standard Deductions</p>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-pay-pt">Professional Tax (₹)</label>
+                                        <input type="number" id="tutor-pay-pt" class="form-control" min="0" value="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-pay-advance">Salary Advance (₹)</label>
+                                        <input type="number" id="tutor-pay-advance" class="form-control" min="0" value="0">
+                                    </div>
+                                </div>
+                                <div class="form-group-row">
+                                    <div class="form-group">
+                                        <label for="tutor-pay-ded1">Deduction1 (₹)</label>
+                                        <input type="number" id="tutor-pay-ded1" class="form-control" min="0" value="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="tutor-pay-ded2">Deduction2 (₹)</label>
+                                        <input type="number" id="tutor-pay-ded2" class="form-control" min="0" value="0">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" id="modal-tutor-cancel">Cancel</button>

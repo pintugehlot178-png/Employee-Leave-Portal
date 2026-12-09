@@ -825,11 +825,17 @@ class TutorLeaveApp {
         document.getElementById('modal-log-leave-close').addEventListener('click', () => this.closeLogLeaveModal());
         document.getElementById('modal-log-leave-cancel').addEventListener('click', () => this.closeLogLeaveModal());
 
-        // Accordion toggle in tutor modal
+        // Accordion toggles in tutor modal
         const accTrigger = document.getElementById('accordion-tutor-entitlements');
         if (accTrigger) {
             accTrigger.addEventListener('click', () => {
                 accTrigger.classList.toggle('expanded');
+            });
+        }
+        const accPayrollTrigger = document.getElementById('accordion-tutor-payroll');
+        if (accPayrollTrigger) {
+            accPayrollTrigger.addEventListener('click', () => {
+                accPayrollTrigger.classList.toggle('expanded');
             });
         }
 
@@ -2078,15 +2084,24 @@ class TutorLeaveApp {
         const title = document.getElementById('modal-tutor-title');
         const form = document.getElementById('form-tutor');
 
-        // Reset Custom Quotas Accordion
+        // Reset Custom Quotas & Payroll Accordions
         const accordionTrigger = document.getElementById('accordion-tutor-entitlements');
         if (accordionTrigger) {
             accordionTrigger.classList.remove('expanded');
+        }
+        const accPayrollTrigger = document.getElementById('accordion-tutor-payroll');
+        if (accPayrollTrigger) {
+            accPayrollTrigger.classList.remove('expanded');
         }
         this.renderTutorCustomQuotaForm(null);
 
         form.reset();
         document.getElementById('tutor-id').value = '';
+
+        const setVal = (elId, val) => {
+            const el = document.getElementById(elId);
+            if (el) el.value = val;
+        };
 
         if (id) {
             title.innerHTML = '<i class="fa-solid fa-user-pen text-indigo"></i> Edit Tutor / Employee';
@@ -2101,6 +2116,24 @@ class TutorLeaveApp {
                 const loginPassEl = document.getElementById('tutor-login-password');
                 if (loginIdEl) loginIdEl.value = emp.loginId || '';
                 if (loginPassEl) loginPassEl.value = emp.loginPassword || 'tutor123';
+
+                const pd = emp.payrollDetails || {};
+                setVal('tutor-emp-code', pd.code || '');
+                setVal('tutor-grade', pd.grade || 'Grade');
+                setVal('tutor-bank-name', pd.bankName || '');
+                setVal('tutor-bank-acc', pd.bankAcc || '');
+                setVal('tutor-pan-no', pd.panNo || '');
+                setVal('tutor-pf-no', pd.pfNo || '');
+                setVal('tutor-pay-cla', pd.cla ?? 0);
+                setVal('tutor-pay-hra', pd.hra ?? 0);
+                setVal('tutor-pay-medical', pd.medical ?? 0);
+                setVal('tutor-pay-conveyance', pd.conveyance ?? 0);
+                setVal('tutor-pay-other', pd.otherAllowance ?? 0);
+                setVal('tutor-pay-earning1', pd.earning1 ?? 0);
+                setVal('tutor-pay-pt', pd.professionalTax ?? 0);
+                setVal('tutor-pay-advance', pd.salaryAdvance ?? 0);
+                setVal('tutor-pay-ded1', pd.deduction1 ?? 0);
+                setVal('tutor-pay-ded2', pd.deduction2 ?? 0);
                 
                 this.renderTutorCustomQuotaForm(emp);
                 if (emp.customEntitlements) {
@@ -2121,6 +2154,13 @@ class TutorLeaveApp {
             const loginPassEl = document.getElementById('tutor-login-password');
             if (loginIdEl) loginIdEl.value = '';
             if (loginPassEl) loginPassEl.value = 'tutor123';
+            setVal('tutor-emp-code', '');
+            setVal('tutor-grade', 'Grade');
+            setVal('tutor-bank-name', '');
+            setVal('tutor-bank-acc', '');
+            setVal('tutor-pan-no', '');
+            setVal('tutor-pf-no', '');
+            ['tutor-pay-cla', 'tutor-pay-hra', 'tutor-pay-medical', 'tutor-pay-conveyance', 'tutor-pay-other', 'tutor-pay-earning1', 'tutor-pay-pt', 'tutor-pay-advance', 'tutor-pay-ded1', 'tutor-pay-ded2'].forEach(fId => setVal(fId, 0));
             this.renderTutorCustomQuotaForm(null);
 
             // Reset preview info
@@ -2822,12 +2862,33 @@ class TutorLeaveApp {
             customEntitlements = overrides;
         }
 
+        const getStr = (elId, def = '') => (document.getElementById(elId)?.value || def).trim();
+        const getNum = (elId) => parseFloat(document.getElementById(elId)?.value) || 0;
+        const payrollDetails = {
+            code: getStr('tutor-emp-code', ''),
+            grade: getStr('tutor-grade', 'Grade') || 'Grade',
+            bankName: getStr('tutor-bank-name', ''),
+            bankAcc: getStr('tutor-bank-acc', ''),
+            panNo: getStr('tutor-pan-no', ''),
+            pfNo: getStr('tutor-pf-no', ''),
+            cla: getNum('tutor-pay-cla'),
+            hra: getNum('tutor-pay-hra'),
+            medical: getNum('tutor-pay-medical'),
+            conveyance: getNum('tutor-pay-conveyance'),
+            otherAllowance: getNum('tutor-pay-other'),
+            earning1: getNum('tutor-pay-earning1'),
+            professionalTax: getNum('tutor-pay-pt'),
+            salaryAdvance: getNum('tutor-pay-advance'),
+            deduction1: getNum('tutor-pay-ded1'),
+            deduction2: getNum('tutor-pay-ded2')
+        };
+
         if (id) {
             const index = this.state.employees.findIndex(e => e.id === id);
             if (index !== -1) {
                 this.state.employees[index] = {
                     ...this.state.employees[index],
-                    name, role, joiningDate, salary, loginId, loginPassword, customEntitlements
+                    name, role, joiningDate, salary, loginId, loginPassword, customEntitlements, payrollDetails
                 };
             }
         } else {
@@ -2835,7 +2896,8 @@ class TutorLeaveApp {
                 id: 'emp-' + Math.random().toString(36).substr(2, 9),
                 name, role, joiningDate, salary, loginId, loginPassword,
                 status: 'Active',
-                customEntitlements
+                customEntitlements,
+                payrollDetails
             };
             this.state.employees.push(newTutor);
         }
@@ -4537,26 +4599,21 @@ class TutorLeaveApp {
         }
 
         activeTutors.forEach(emp => {
-            const basicSalary = emp.salary !== undefined ? emp.salary : 40000;
-            const metrics = this.calculateTutorAttendanceMetrics(emp, this.state.activeYear, month);
-            
-            const deductionPerDay = metrics.totalDays > 0 ? basicSalary / metrics.totalDays : 0;
-            const totalDeductions = deductionPerDay * metrics.unpaidLwp;
-            const netSalary = Math.max(0, basicSalary - totalDeductions);
+            const calc = this.calculateEmployeePayslip(emp, this.state.activeYear, month);
 
-            grandBasic += basicSalary;
-            grandLwp += metrics.unpaidLwp;
-            grandDeductions += totalDeductions;
-            grandPayable += netSalary;
+            grandBasic += calc.totalEarning;
+            grandLwp += calc.metrics.unpaidLwp;
+            grandDeductions += calc.totalDeduction;
+            grandPayable += calc.netPay;
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td><strong>${emp.name}</strong></td>
                 <td><span class="badge badge-secondary" style="font-size:11px; padding:4px 8px;">${emp.role}</span></td>
-                <td style="text-align: right; font-weight: 600;">₹ ${basicSalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                <td style="text-align: center; font-weight: 700; color: ${metrics.unpaidLwp > 0 ? 'var(--danger)' : 'var(--text-secondary)'};">${metrics.unpaidLwp}</td>
-                <td style="text-align: right; color: ${totalDeductions > 0 ? 'var(--danger)' : 'var(--text-secondary)'}; font-weight: 600;">₹ ${totalDeductions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                <td style="text-align: right; font-weight: 700; color: var(--success);">₹ ${netSalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td style="text-align: right; font-weight: 600;">₹ ${calc.totalEarning.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td style="text-align: center; font-weight: 700; color: ${calc.metrics.unpaidLwp > 0 ? 'var(--danger)' : 'var(--text-secondary)'};">${calc.metrics.unpaidLwp}</td>
+                <td style="text-align: right; color: ${calc.totalDeduction > 0 ? 'var(--danger)' : 'var(--text-secondary)'}; font-weight: 600;">₹ ${calc.totalDeduction.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td style="text-align: right; font-weight: 700; color: var(--success);">₹ ${calc.netPay.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="no-print" style="text-align: center;">
                     <button type="button" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 11px;" onclick="app.openAdminTutorSalarySlip('${emp.id}')">
                         <i class="fa-solid fa-file-invoice"></i> View Slip
@@ -4571,6 +4628,51 @@ class TutorLeaveApp {
         if (totalLwpCell) totalLwpCell.textContent = grandLwp;
         if (totalDeductionsCell) totalDeductionsCell.textContent = `₹ ${grandDeductions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         if (totalPayableCell) totalPayableCell.textContent = `₹ ${grandPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    calculateEmployeePayslip(emp, year, month) {
+        const pd = emp.payrollDetails || {};
+        const basic = emp.salary !== undefined ? Number(emp.salary) : 40000;
+        const cla = Number(pd.cla) || 0;
+        const hra = Number(pd.hra) || 0;
+        const medical = Number(pd.medical) || 0;
+        const conveyance = Number(pd.conveyance) || 0;
+        const otherAllowance = Number(pd.otherAllowance) || 0;
+        const earning1 = Number(pd.earning1) || 0;
+        const totalEarning = basic + cla + hra + medical + conveyance + otherAllowance + earning1;
+
+        const metrics = this.calculateTutorAttendanceMetrics(emp, year, month);
+        const deductionPerDay = metrics.totalDays > 0 ? basic / metrics.totalDays : 0;
+        const lwpDeduction = Math.round(deductionPerDay * metrics.unpaidLwp * 100) / 100;
+
+        const professionalTax = Number(pd.professionalTax) || 0;
+        const salaryAdvance = Number(pd.salaryAdvance) || 0;
+        const deduction1 = Number(pd.deduction1) || 0;
+        const deduction2 = Number(pd.deduction2) || 0;
+        const totalDeduction = professionalTax + salaryAdvance + deduction1 + deduction2 + lwpDeduction;
+        const netPay = Math.max(0, totalEarning - totalDeduction);
+        const presentDays = Math.max(0, metrics.totalDays - metrics.unpaidLwp);
+
+        return {
+            pd,
+            basic,
+            cla,
+            hra,
+            medical,
+            conveyance,
+            otherAllowance,
+            earning1,
+            totalEarning,
+            professionalTax,
+            salaryAdvance,
+            deduction1,
+            deduction2,
+            lwpDeduction,
+            totalDeduction,
+            netPay,
+            metrics,
+            presentDays
+        };
     }
 
     renderTutorSalarySlip() {
@@ -4642,141 +4744,179 @@ class TutorLeaveApp {
             "July", "August", "September", "October", "November", "December"
         ];
         const monthName = months[month] || '';
-        const basicSalary = emp.salary !== undefined ? Number(emp.salary) : 40000;
-        const metrics = this.calculateTutorAttendanceMetrics(emp, year, month);
-        const deductionPerDay = metrics.totalDays > 0 ? basicSalary / metrics.totalDays : 0;
-        const totalDeductions = deductionPerDay * metrics.unpaidLwp;
-        const netSalary = Math.max(0, basicSalary - totalDeductions);
-        const paidDays = Math.max(0, metrics.totalDays - metrics.unpaidLwp);
-
-        // Count monthly leave breakdown by type
-        const detailedLeaves = this.getTutorDetailedLeaves(emp, year);
-        const monthTypeCounts = {};
-        for (const [dateStr, info] of detailedLeaves.entries()) {
-            const d = this.parseLocalDate(dateStr);
-            if (d.getFullYear() === year && d.getMonth() === month) {
-                monthTypeCounts[info.type] = (monthTypeCounts[info.type] || 0) + 1;
-            }
-        }
-        const leaveSummaryBadges = Object.keys(monthTypeCounts).length > 0
-            ? Object.entries(monthTypeCounts).map(([t, c]) => `<span style="display:inline-block; padding:2px 8px; border-radius:4px; background:#eef2ff; color:#4338ca; font-size:11px; font-weight:700; margin-right:6px;">${t}: ${c} day(s)</span>`).join('')
-            : '<span style="color:#64748b; font-size:12px;">No leaves taken in this month</span>';
+        const calc = this.calculateEmployeePayslip(emp, year, month);
+        const pd = calc.pd;
 
         const logoSrc = (typeof INSTITUTE_LOGO_DATA !== 'undefined' && INSTITUTE_LOGO_DATA) ? INSTITUTE_LOGO_DATA : 'logo.png';
-        const fmtAmt = (v) => `₹ ${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        const genDate = new Date().toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+        const fmt = (val) => {
+            const num = Number(val) || 0;
+            return Number.isInteger(num) ? String(num) : num.toFixed(2);
+        };
+        const lwpExtraRow = calc.metrics.unpaidLwp > 0
+            ? `<tr>
+                    <td style="padding: 4px 8px; border-bottom: 1px solid #cbd5e1; color: #b91c1c;">LWP Deduction (${calc.metrics.unpaidLwp} d)</td>
+                    <td style="padding: 4px 8px; border-bottom: 1px solid #cbd5e1; text-align: right; color: #b91c1c; font-weight: 600;">${fmt(calc.lwpDeduction)}</td>
+               </tr>`
+            : '';
 
         return `
-            <div style="font-family: 'Inter', Arial, sans-serif; color: #0f172a; line-height: 1.5;">
-                <!-- Institute Letterhead -->
-                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #4f46e5; padding-bottom: 14px; margin-bottom: 18px; gap: 12px; flex-wrap: wrap;">
-                    <div style="display: flex; align-items: center; gap: 14px;">
-                        <img src="${logoSrc}" alt="J & D Logo" style="width: 56px; height: 56px; object-fit: contain;">
-                        <div>
-                            <h2 style="font-family: 'Outfit', sans-serif; font-size: 20px; font-weight: 800; color: #1e1b4b; margin: 0; text-transform: uppercase;">J &amp; D Institute of Nursing</h2>
-                            <p style="margin: 2px 0 0 0; font-size: 11px; color: #475569;">Bansari Road, Dabhodiya, Pipodara, Ta. Mangrol, Di. Surat, 394110, Gujarat</p>
-                            <p style="margin: 1px 0 0 0; font-size: 11px; color: #64748b;">Affiliated to Veer Narmad South Gujarat University (VNSGU)</p>
-                        </div>
-                    </div>
-                    <div style="text-align: right; background: #eef2ff; border: 1px solid #c7d2fe; padding: 8px 14px; border-radius: 8px;">
-                        <div style="font-size: 11px; font-weight: 700; color: #4338ca; text-transform: uppercase; letter-spacing: 0.6px;">Official Salary Slip</div>
-                        <div style="font-size: 15px; font-weight: 800; color: #1e1b4b;">${monthName} ${year}</div>
+            <div style="font-family: Arial, Helvetica, sans-serif; color: #000000; background: #ffffff; line-height: 1.4;">
+                <!-- Trust & Institute Letterhead matching official MonthlyPayslip -->
+                <div style="text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: 0.4px; margin-bottom: 4px; color: #111827;">
+                    P &amp; V EDUCATION AND CHARITABLE TRUST
+                </div>
+                <div style="display: flex; align-items: center; justify-content: center; gap: 16px; border-bottom: 1.5px solid #334155; padding-bottom: 10px; margin-bottom: 8px;">
+                    <img src="${logoSrc}" alt="J & D Logo" style="width: 56px; height: 56px; object-fit: contain; flex-shrink: 0;">
+                    <div style="text-align: center;">
+                        <h2 style="font-family: 'Times New Roman', Georgia, serif; font-size: 24px; font-weight: 800; color: #000000; margin: 0; letter-spacing: 0.5px;">J &amp; D INSTITUTE OF NURSING</h2>
+                        <p style="margin: 2px 0 0 0; font-size: 10px; color: #1f2937;">BANSARI ROAD, DABHODIYA, PIPODARA, Ta. Mangrol, Dist. Surat | Mo. 8505093585, 9316671438 | Website: www.jndnursing.co.in</p>
                     </div>
                 </div>
 
-                <!-- Employee Details Grid -->
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 12.5px;">
+                <!-- Payslip Title & Month Banner -->
+                <div style="font-size: 14px; font-weight: 700; color: #000000; margin: 4px 0 2px 0;">Monthly Payslip</div>
+                <div style="font-size: 12px; font-weight: 700; color: #111827; margin-bottom: 4px;">
+                    Year : ${year}; Month : ${monthName};
+                </div>
+                <div style="background-color: #d1d5db; color: #000000; font-size: 12px; font-weight: 700; padding: 4px 8px; margin-bottom: 10px;">
+                    Payslip for month of ${monthName} - ${year}
+                </div>
+
+                <!-- Two-Column Employee Information Block -->
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 12px; color: #000000;">
                     <tbody>
                         <tr>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600; width: 22%;">Employee Name</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-weight: 700; width: 28%;">${emp.name}</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600; width: 22%;">Designation</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; width: 28%;">${emp.role || 'Faculty / Tutor'}</td>
+                            <td style="padding: 3px 4px; width: 50%; font-weight: 700;">Code : <span style="font-weight: 600;">${pd.code || emp.loginId || '—'}</span></td>
+                            <td style="padding: 3px 4px; width: 50%; font-weight: 700;">Name : <span style="font-weight: 600;">${emp.name}</span></td>
                         </tr>
                         <tr>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Login / Staff ID</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-family: monospace;">${emp.loginId || emp.id}</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Date of Joining</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1;">${this.formatDisplayDate(emp.joiningDate)}</td>
+                            <td style="padding: 3px 4px; font-weight: 700;">Designation : <span style="font-weight: 600;">${emp.role || '—'}</span></td>
+                            <td style="padding: 3px 4px; font-weight: 700;">Grade : <span style="font-weight: 600;">${pd.grade || 'Grade'}</span></td>
                         </tr>
                         <tr>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Total Days in Month</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1;">${metrics.totalDays} Days</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600;">Paid / Unpaid (LWP)</td>
-                            <td style="padding: 8px 10px; border: 1px solid #cbd5e1;"><strong>${paidDays} Paid</strong> &nbsp;|&nbsp; <span style="color: ${metrics.unpaidLwp > 0 ? '#dc2626' : '#475569'}; font-weight: 700;">${metrics.unpaidLwp} LWP</span></td>
+                            <td style="padding: 3px 4px; font-weight: 700;">Working Days : <span style="font-weight: 600;">${calc.metrics.totalDays}</span></td>
+                            <td style="padding: 3px 4px; font-weight: 700;">Present Days : <span style="font-weight: 600;">${calc.presentDays.toFixed(2)}</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 3px 4px; font-weight: 700;">Bank Acc. : <span style="font-weight: 600;">${pd.bankAcc || ''}</span></td>
+                            <td style="padding: 3px 4px; font-weight: 700;">Bank Name : <span style="font-weight: 600;">${pd.bankName || ''}</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 3px 4px; font-weight: 700;">PAN No. : <span style="font-weight: 600;">${pd.panNo || ''}</span></td>
+                            <td style="padding: 3px 4px; font-weight: 700;">PF No. : <span style="font-weight: 600;">${pd.pfNo || ''}</span></td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 3px 4px; font-weight: 700;">Gross Basic. : <span style="font-weight: 600;">${fmt(calc.basic)}</span></td>
+                            <td style="padding: 3px 4px;"></td>
                         </tr>
                     </tbody>
                 </table>
 
-                <!-- Earnings & Deductions Table -->
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px;">
-                    <thead>
-                        <tr style="background: #f1f5f9;">
-                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: left; font-weight: 700; color: #0f172a;">Earnings</th>
-                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: #0f172a;">Amount (₹)</th>
-                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: left; font-weight: 700; color: #0f172a;">Deductions</th>
-                            <th style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: #0f172a;">Amount (₹)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Basic Monthly Salary</td>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 600;">${fmtAmt(basicSalary)}</td>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Leave Without Pay (LWP: ${metrics.unpaidLwp} day${metrics.unpaidLwp !== 1 ? 's' : ''})</td>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; font-weight: 600; color: ${totalDeductions > 0 ? '#dc2626' : '#475569'};">${fmtAmt(totalDeductions)}</td>
-                        </tr>
-                        <tr style="background: #f8fafc; font-weight: 700;">
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Gross Earnings</td>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right;">${fmtAmt(basicSalary)}</td>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1;">Total Deductions</td>
-                            <td style="padding: 10px 12px; border: 1px solid #cbd5e1; text-align: right; color: ${totalDeductions > 0 ? '#dc2626' : '#0f172a'};">${fmtAmt(totalDeductions)}</td>
-                        </tr>
-                    </tbody>
-                </table>
+                <!-- Side-by-Side Addition & Deduction Tables -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; margin-bottom: 10px;">
+                    <!-- Left: Addition Table -->
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12px; color: #000000;">
+                        <thead>
+                            <tr style="background-color: #d1d5db;">
+                                <th style="padding: 5px 8px; text-align: left; font-weight: 700; border-bottom: 1px solid #9ca3af;">Addition</th>
+                                <th style="padding: 5px 8px; text-align: right; font-weight: 700; border-bottom: 1px solid #9ca3af;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Basic</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.basic)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">CLA</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.cla)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">House Rent Allowance</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.hra)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Medical</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.medical)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Conveyance</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.conveyance)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Other Allowance</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.otherAllowance)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #9ca3af;">Earning1</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #9ca3af; text-align: right;">${fmt(calc.earning1)}</td>
+                            </tr>
+                            <tr style="font-weight: 700;">
+                                <td style="padding: 6px 8px; border-top: 1px solid #6b7280;">Total Earning :</td>
+                                <td style="padding: 6px 8px; border-top: 1px solid #6b7280; text-align: right;">${fmt(calc.totalEarning)}</td>
+                            </tr>
+                        </tbody>
+                    </table>
 
-                <!-- Net Payable Summary Box -->
-                <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <div>
-                        <div style="font-size: 11px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">Net Salary Payable</div>
-                        <div style="font-size: 12px; color: #15803d; margin-top: 2px;"><strong>In Words:</strong> ${this.numberToIndianWords(netSalary)}</div>
-                    </div>
-                    <div style="font-size: 22px; font-weight: 800; color: #15803d;">${fmtAmt(netSalary)}</div>
+                    <!-- Right: Deduction Table -->
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12px; color: #000000;">
+                        <thead>
+                            <tr style="background-color: #d1d5db;">
+                                <th style="padding: 5px 8px; text-align: left; font-weight: 700; border-bottom: 1px solid #9ca3af;">Deduction</th>
+                                <th style="padding: 5px 8px; text-align: right; font-weight: 700; border-bottom: 1px solid #9ca3af;">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Professional Tax</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.professionalTax)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Salary Advance</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.salaryAdvance)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Deduction1</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.deduction1)}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb;">Deduction2</td>
+                                <td style="padding: 4px 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">${fmt(calc.deduction2)}</td>
+                            </tr>
+                            ${lwpExtraRow}
+                            <tr>
+                                <td colspan="2" style="padding: 12px 8px; border-bottom: 1px solid #9ca3af;"></td>
+                            </tr>
+                            <tr style="font-weight: 700;">
+                                <td style="padding: 6px 8px; border-top: 1px solid #6b7280;">Total Deduction :</td>
+                                <td style="padding: 6px 8px; border-top: 1px solid #6b7280; text-align: right;">${fmt(calc.totalDeduction)}</td>
+                            </tr>
+                            <tr style="font-weight: 800; font-size: 13px;">
+                                <td style="padding: 6px 8px; text-align: right;">Net Pay :</td>
+                                <td style="padding: 6px 8px; text-align: right;">${calc.netPay.toFixed(2)}</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
 
-                <!-- Leave Utilization Breakdown for Month -->
-                <div style="padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; margin-bottom: 28px; font-size: 12px;">
-                    <strong style="color: #334155; margin-right: 8px;">Leave Breakdown (${monthName}):</strong>
-                    ${leaveSummaryBadges}
+                <!-- Amount In Words -->
+                <div style="font-size: 11.5px; color: #000000; margin-top: 6px; margin-bottom: 36px;">
+                    <strong>In words :</strong> ${this.numberToIndianWords(calc.netPay)}.
                 </div>
 
-                <!-- Formal Signatures Footer with Accountant Signature -->
-                <div style="display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px dashed #cbd5e1; padding-top: 22px; margin-top: 10px; gap: 16px;">
-                    <div style="text-align: center; min-width: 150px;">
-                        <div style="height: 44px;"></div>
-                        <div style="border-top: 1px solid #64748b; padding-top: 5px; font-size: 12px; font-weight: 700; color: #1e293b;">Employee Signature</div>
-                        <div style="font-size: 10.5px; color: #64748b;">${emp.name}</div>
-                    </div>
-
-                    <div style="text-align: center; min-width: 180px;">
-                        <div style="height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 2px;">
-                            <svg width="130" height="36" viewBox="0 0 130 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Accountant Signature">
-                                <path d="M12 28 C20 8, 28 8, 26 26 C25 18, 36 16, 42 22 C47 26, 52 14, 58 21 C63 26, 70 15, 78 20 C84 24, 92 12, 98 21 C104 26, 114 17, 122 20" stroke="#1e3a8a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M18 31 C48 29, 85 28, 118 29" stroke="#1e3a8a" stroke-width="1.2" stroke-linecap="round"/>
+                <!-- Bottom Right Accountant's Signature -->
+                <div style="display: flex; justify-content: flex-end; margin-top: 24px; padding-right: 12px;">
+                    <div style="text-align: center; min-width: 190px;">
+                        <div style="height: 38px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px;">
+                            <svg width="130" height="34" viewBox="0 0 130 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Accountant's Signature">
+                                <path d="M12 26 C20 7, 28 7, 26 24 C25 16, 36 14, 42 20 C47 24, 52 12, 58 19 C63 24, 70 13, 78 18 C84 22, 92 10, 98 19 C104 24, 114 15, 122 18" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M18 29 C48 27, 85 26, 118 27" stroke="#1e3a8a" stroke-width="1.1" stroke-linecap="round"/>
                             </svg>
                         </div>
-                        <div style="border-top: 1px solid #64748b; padding-top: 5px; font-size: 12px; font-weight: 700; color: #1e293b;">Accountant Signature</div>
-                        <div style="font-size: 10.5px; color: #4338ca; font-weight: 600;">Accounts Department &bull; J &amp; D Institute</div>
+                        <div style="border-top: 1.5px solid #000000; padding-top: 4px; font-size: 12.5px; font-weight: 700; color: #000000;">
+                            Accountant's Signature
+                        </div>
                     </div>
-
-                    <div style="text-align: center; min-width: 150px;">
-                        <div style="height: 44px;"></div>
-                        <div style="border-top: 1px solid #64748b; padding-top: 5px; font-size: 12px; font-weight: 700; color: #1e293b;">Principal / Director</div>
-                        <div style="font-size: 10.5px; color: #64748b;">Authorized Signatory</div>
-                    </div>
-                </div>
-
-                <div style="margin-top: 18px; text-align: center; font-size: 10px; color: #94a3b8;">
-                    Generated via J &amp; D Institute of Nursing Portal on ${genDate} &bull; System Verified Payroll Slip
                 </div>
             </div>
         `;
