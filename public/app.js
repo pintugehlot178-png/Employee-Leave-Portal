@@ -4907,12 +4907,7 @@ class TutorLeaveApp {
                 <!-- Bottom Right Accountant's Signature -->
                 <div style="display: flex; justify-content: flex-end; margin-top: 24px; padding-right: 12px;">
                     <div style="text-align: center; min-width: 190px;">
-                        <div style="height: 38px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px;">
-                            <svg width="130" height="34" viewBox="0 0 130 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Accountant's Signature">
-                                <path d="M12 26 C20 7, 28 7, 26 24 C25 16, 36 14, 42 20 C47 24, 52 12, 58 19 C63 24, 70 13, 78 18 C84 22, 92 10, 98 19 C104 24, 114 15, 122 18" stroke="#1e3a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M18 29 C48 27, 85 26, 118 27" stroke="#1e3a8a" stroke-width="1.1" stroke-linecap="round"/>
-                            </svg>
-                        </div>
+                        <div style="height: 44px;"></div>
                         <div style="border-top: 1.5px solid #000000; padding-top: 4px; font-size: 12.5px; font-weight: 700; color: #000000;">
                             Accountant's Signature
                         </div>
