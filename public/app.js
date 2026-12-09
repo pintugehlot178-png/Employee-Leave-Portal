@@ -4900,12 +4900,12 @@ class TutorLeaveApp {
                 </div>
 
                 <!-- Amount In Words -->
-                <div style="font-size: 11.5px; color: #000000; margin-top: 6px; margin-bottom: 36px;">
+                <div style="font-size: 11.5px; color: #000000; margin-top: 6px; margin-bottom: 28px;">
                     <strong>In words :</strong> ${this.numberToIndianWords(calc.netPay)}.
                 </div>
 
                 <!-- Bottom Right Accountant's Signature -->
-                <div style="display: flex; justify-content: flex-end; margin-top: 24px; padding-right: 12px;">
+                <div style="display: flex; justify-content: flex-end; margin-top: 18px; padding-right: 12px; padding-bottom: 8px;">
                     <div style="text-align: center; min-width: 190px;">
                         <div style="height: 44px;"></div>
                         <div style="border-top: 1.5px solid #000000; padding-top: 4px; font-size: 12.5px; font-weight: 700; color: #000000;">
@@ -4926,14 +4926,15 @@ class TutorLeaveApp {
             return;
         }
         this.showToast('Generating Salary Slip PDF...', 'info');
+        const cleanHtml = `<div style="width: 710px; padding: 14px 18px 24px 18px; background: #ffffff; color: #000000; box-sizing: border-box;">${el.innerHTML}</div>`;
         const opt = {
-            margin: 10,
+            margin: [8, 8, 8, 8],
             filename: filename,
             image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
+            html2canvas: { scale: 2, useCORS: false, allowTaint: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff', logging: false },
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
         };
-        html2pdf().set(opt).from(el).save().then(() => {
+        html2pdf().set(opt).from(cleanHtml).save().then(() => {
             this.showToast('Salary Slip PDF downloaded!');
         }).catch(() => {
             this.showToast('Failed to generate PDF. Try Print instead.', 'error');
