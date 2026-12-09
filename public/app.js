@@ -301,6 +301,10 @@ class TutorLeaveApp {
         if (logoutBtn) {
             logoutBtn.addEventListener('click', () => this.handleLogout());
         }
+        const headerLogoutBtn = document.getElementById('btn-header-logout');
+        if (headerLogoutBtn) {
+            headerLogoutBtn.addEventListener('click', () => this.handleLogout());
+        }
 
         const cpOpenBtn = document.getElementById('btn-open-change-password');
         if (cpOpenBtn) {
